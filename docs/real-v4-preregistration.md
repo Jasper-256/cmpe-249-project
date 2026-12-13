@@ -138,5 +138,19 @@ coverage, and student–teacher agreement in a 1-epoch plumbing smoke run.
 
 - One dataset and one teacher seed.
 - Crops still use the annotation box.
-- DANN feature alignment is not included; it is the next baseline.
 - Pseudo-labels exist mainly on frames where RGB is consistent, so harsh frames are under-represented in adaptation. Coverage is reported.
+
+## Amendment (2026-12-13, before any real-v4 scoring)
+
+The literature check lists DANN feature alignment as a must-have baseline, so it is
+added before any model in this study has been scored:
+
+- **Arm `ev-dann-s249`.** Same initialization, steps, batch sizes and augmentation as the self-training arms. Real adaptation-fold batches carry no labels.
+- **Domain classifier.** On the two coarsest pyramid levels, global-average pooled, through an MLP (256 units, dropout 0.5).
+- **Gradient reversal.** Uses the standard schedule 2 / (1 + exp(−10p)) − 1.
+- **Domain-loss scale.** Set by a label-free rule fixed now: at step 0 the domain term is scaled to the task term's magnitude, then the scale stays frozen. A smoke run showed weight 1 would make the domain term about 400× the heatmap loss, a strawman.
+- **New primary contrast.** H7 (ev-st-sat − ev-dann, all frames) joins the Holm family, which now holds 7 contrasts.
+
+The overnight driver started before this amendment, so its built-in scoring step
+fails (DANN keypoints missing) and writes no summary. `scripts/run_real_v4_dann.sh`
+waits for that driver, trains and predicts DANN, then runs the single scoring.

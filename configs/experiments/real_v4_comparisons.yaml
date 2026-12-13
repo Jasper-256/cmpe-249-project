@@ -13,6 +13,7 @@ event_arms:
   - ev-st-sat-s251
   - ev-st-none-s249
   - ev-st-rand-s249
+  - ev-dann-s249  # amendment 2026-12-13, added before any scoring
 comparisons:
   # primary family (Holm)
   - {id: H1, primary: true, subset: overall, candidate: ev-st-sat-s249, baseline: ev-ref-s249, question: "self-training makes the event branch usable on real data"}
@@ -21,6 +22,7 @@ comparisons:
   - {id: H4, primary: true, subset: overall, candidate: ev-st-sat-s249, baseline: ev-st-none-s249, question: "the saturation mask beats unmasked self-training"}
   - {id: H5, primary: true, subset: overall, candidate: ev-st-sat-s249, baseline: ev-st-rand-s249, question: "the saturation mask beats a random mask of matched coverage"}
   - {id: H6, primary: true, subset: overall, candidate: ev-st-sat-s249, baseline: ev-adabn-s249, question: "self-training beats normalization-statistics adaptation"}
+  - {id: H7, primary: true, subset: overall, candidate: ev-st-sat-s249, baseline: ev-dann-s249, question: "self-training beats adversarial feature alignment (amendment)"}
   # seed replication of H1 (rule: H1 holds only if all three seeds are negative)
   - {id: R250, primary: false, subset: overall, candidate: ev-st-sat-s250, baseline: ev-ref-s250, question: "H1 replication, seed 250"}
   - {id: R251, primary: false, subset: overall, candidate: ev-st-sat-s251, baseline: ev-ref-s251, question: "H1 replication, seed 251"}

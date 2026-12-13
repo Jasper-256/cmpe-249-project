@@ -259,6 +259,137 @@ def train(arm: str, seed: int) -> None:
             print(f"done {name} accepted={len(rows)} trained={record['trained']}", flush=True)
 
 
+class _GradientReversal(torch.autograd.Function):
+    @staticmethod
+    def forward(ctx: Any, inputs: torch.Tensor, strength: float) -> torch.Tensor:  # type: ignore[override]
+        ctx.strength = strength
+        return inputs.view_as(inputs)
+
+    @staticmethod
+    def backward(ctx: Any, grad: torch.Tensor) -> tuple[torch.Tensor, None]:  # type: ignore[override]
+        return -ctx.strength * grad, None
+
+
+def dann(seed: int) -> None:
+    """DANN baseline (Ganin & Lempitsky 2015): adversarial synthetic-vs-real feature alignment.
+
+    Same init, steps, batch sizes and augmentation as the self-training arms, but the
+    real batches carry no pseudo-labels: only a domain classifier on the two coarsest
+    pyramid levels (global average pooled), behind a gradient-reversal layer with
+    the standard schedule 2 / (1 + exp(-10 p)) - 1. Settings fixed before scoring.
+    """
+    from saga_pose.models.heatmaps import fuse_pyramid
+
+    device = torch.device("cuda")
+    for obj in OBJECTS:
+        cache = FreshCropCacheDataset(CACHE / f"real-{obj}")
+        for fold in FOLDS:
+            name = f"ev-dann-s{seed}-{obj}-{fold}"
+            out = CKPT / name
+            if (out / "model.pt").is_file():
+                continue
+            torch.manual_seed(seed)
+            model, spec, init_ckpt = _student(obj, seed, device)
+            single = cast(Any, model)
+            channels = int(sum(single.feature_channels[-2:]))
+            head = torch.nn.Sequential(
+                torch.nn.Linear(channels, 256),
+                torch.nn.ReLU(),
+                torch.nn.Dropout(0.5),
+                torch.nn.Linear(256, 1),
+            ).to(device)
+            adapt, _ = fold_masks(cache.sequences, fold)
+            real = Subset(cache, np.flatnonzero(adapt).tolist())
+            synthetic = FreshCropCacheDataset(CACHE / f"{obj}-train")
+            real_loader = DataLoader(
+                real,
+                batch_size=BATCH,
+                shuffle=True,
+                drop_last=True,
+                generator=torch.Generator().manual_seed(seed),
+                num_workers=2,
+            )
+            syn_loader = DataLoader(
+                synthetic,
+                batch_size=BATCH,
+                shuffle=True,
+                drop_last=True,
+                generator=torch.Generator().manual_seed(seed + 1),
+                num_workers=2,
+            )
+            steps = EPOCHS * max(1, len(real) // BATCH)
+            optimizer = torch.optim.AdamW(
+                list(model.parameters()) + list(head.parameters()),
+                lr=LEARNING_RATE,
+                weight_decay=WEIGHT_DECAY,
+            )
+            scheduler = torch.optim.lr_scheduler.LambdaLR(optimizer, _warmup_cosine(steps))
+            real_cfg, syn_cfg = augment_config(REAL_AUGMENT), augment_config(SYN_AUGMENT)
+            aug_gen = torch.Generator().manual_seed(seed + 7919)
+            real_iter, syn_iter = _cycle(real_loader), _cycle(syn_loader)
+            started = time.perf_counter()
+            losses: list[float] = []
+            for step in range(steps):
+                model.train()
+                head.train()
+                strength = 2.0 / (1.0 + math.exp(-10.0 * step / steps)) - 1.0
+                syn_batch, real_batch = next(syn_iter), next(real_iter)
+                syn_in, syn_kp, _ = augment_batch(
+                    protocol_inputs(syn_batch, spec, "tss"),
+                    syn_batch["keypoints_xy"],
+                    syn_cfg,
+                    aug_gen,
+                    event_neutral=0.0,
+                )
+                real_in, _, _ = augment_batch(
+                    protocol_inputs(real_batch, spec, "natural"),
+                    real_batch["keypoints_xy"],  # transformed but never used as a target
+                    real_cfg,
+                    aug_gen,
+                    event_neutral=0.0,
+                )
+                inputs = torch.cat([syn_in["event"], real_in["event"]]).to(device)
+                features = single.pyramid_features(single.normalize(inputs))
+                heatmaps = single.head(fuse_pyramid(features[: len(features)], single.lateral))
+                task = heatmap_loss(heatmaps[:BATCH].float(), syn_kp.to(device))
+                pooled = torch.cat([level.mean(dim=(2, 3)) for level in features[-2:]], dim=1)
+                logits = head(_GradientReversal.apply(pooled, strength)).squeeze(1)
+                domain_target = torch.cat([torch.zeros(BATCH), torch.ones(BATCH)]).to(device)
+                domain = torch.nn.functional.binary_cross_entropy_with_logits(
+                    logits.float(), domain_target
+                )
+                if step == 0:
+                    # Label-free scale rule (fixed before scoring): the domain term starts at
+                    # the task term's magnitude, then the scale stays frozen.
+                    domain_scale = float(task.detach()) / max(float(domain.detach()), 1e-8)
+                loss = task + domain_scale * domain
+                if not torch.isfinite(loss):
+                    raise RuntimeError(f"{name}: non-finite loss")
+                optimizer.zero_grad(set_to_none=True)
+                loss.backward()
+                optimizer.step()
+                scheduler.step()
+                losses.append(float(loss.detach()))
+                if step % 100 == 0:
+                    print(
+                        f"{name} step {step}/{steps} loss {np.mean(losses[-100:]):.5f}", flush=True
+                    )
+            out.mkdir(parents=True, exist_ok=True)
+            torch.save({"model": model.state_dict(), "spec": spec.as_dict()}, out / "model.pt")
+            record = {
+                "name": name,
+                "steps": steps,
+                "adapt_frames": len(real),
+                "domain_scale": domain_scale,
+                "init_checkpoint": str(init_ckpt),
+                "elapsed_seconds": time.perf_counter() - started,
+                "final_loss_mean_last100": float(np.mean(losses[-100:])),
+                "git_commit": _git_commit(),
+            }
+            (out / "record.json").write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")
+            print(f"done {name}", flush=True)
+
+
 @torch.no_grad()
 def _predict(
     model: torch.nn.Module,
@@ -355,6 +486,8 @@ def main() -> int:
     tr.add_argument("--arm", choices=sorted(ARM_MODES), required=True)
     tr.add_argument("--seed", type=int, default=249)
     sub.add_parser("adabn")
+    da = sub.add_parser("dann")
+    da.add_argument("--seed", type=int, default=249)
     pr = sub.add_parser("predict")
     pr.add_argument("--arms", nargs="+", required=True)
     args = parser.parse_args()
@@ -362,6 +495,8 @@ def main() -> int:
         train(args.arm, args.seed)
     elif args.stage == "adabn":
         adabn()
+    elif args.stage == "dann":
+        dann(args.seed)
     else:
         predict(args.arms)
     return 0
