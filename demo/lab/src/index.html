@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>SAGA · Spacecraft Pose Lab</title>
+    <style>
+      /* LAB_STYLE */
+    </style>
+    <!-- LICENSE -->
+  </head>
+  <body>
+    <header>
+      <div class="identity">
+        <svg width="36" height="36" viewBox="0 0 40 40" fill="none" stroke="currentColor">
+          <circle cx="20" cy="20" r="12" stroke-width="2.5" />
+          <ellipse cx="20" cy="20" rx="21" ry="6.5" transform="rotate(-37 20 20)" stroke-width="2" />
+          <circle cx="29" cy="6.5" r="3" fill="currentColor" stroke="none" /></svg
+        ><b>SAGA</b><span>Spacecraft Pose Lab</span>
+      </div>
+      <nav aria-label="Live demos" id="tabs"></nav>
+      <div class="tools">
+        <button
+          id="camera"
+          aria-pressed="false"
+          aria-label="Presenter camera"
+          title="Presenter camera"
+          data-icon="camera"
+        ></button
+        ><button
+          id="about"
+          title="Project and controls"
+          aria-label="Project and controls"
+          data-icon="info"
+        ></button
+        ><button id="full" title="Full screen" aria-label="Full screen" data-icon="expand"></button>
+      </div>
+    </header>
+    <main>
+      <section id="viewport" aria-label="Interactive spacecraft">
+        <canvas id="sky"></canvas>
+        <canvas
+          id="space"
+          aria-label="Drag to rotate the spacecraft, scroll to zoom. Use WASD for keyboard rotation."
+          tabindex="0"
+        ></canvas>
+        <canvas id="effects"></canvas>
+        <div id="status"><span class="dot"></span>Live simulation</div>
+        <div class="viewtools">
+          <button id="spin" title="Auto-rotate" aria-label="Auto-rotate"></button
+          ><button id="reset" title="Reset view (R)" aria-label="Reset view" data-icon="reset"></button>
+        </div>
+        <div class="axis"><canvas id="axis" width="164" height="164"></canvas></div>
+        <div id="models" role="group" aria-label="Spacecraft"></div>
+        <div id="hint"></div>
+        <div class="zoom">
+          <button data-icon="plus" id="in" aria-label="Zoom in"></button
+          ><button data-icon="minus" id="out" aria-label="Zoom out"></button>
+        </div>
+        <div id="presenter" hidden title="Drag to reposition">
+          <video muted playsinline autoplay></video><strong></strong>
+        </div>
+        <div id="error" hidden></div>
+      </section>
+      <aside>
+        <div class="step">
+          <span id="count"></span>
+          <div class="steps">
+            <button id="prev" aria-label="Previous demo" data-icon="left"></button
+            ><button id="next" aria-label="Next demo" data-icon="right"></button>
+          </div>
+        </div>
+        <h1 id="heading"></h1>
+        <p id="intro"></p>
+        <div class="feeds">
+          <figure>
+            <canvas id="a" width="320" height="320"></canvas>
+            <figcaption id="alabel"></figcaption>
+          </figure>
+          <figure>
+            <canvas id="b" width="320" height="320"></canvas>
+            <figcaption id="blabel"></figcaption>
+          </figure>
+        </div>
+        <div class="readout"><span id="liveLabel"></span><strong id="liveValue"></strong></div>
+        <div id="controls"></div>
+        <button id="action"></button>
+        <button id="advance"></button>
+      </aside>
+    </main>
+    <footer>
+      <div class="summary">
+        <div class="small">Measured results</div>
+        <strong>FRESH benchmark</strong><span>3 spacecraft · 7,894 real frames</span>
+      </div>
+      <div id="scores"></div>
+      <button id="results">All results <i data-icon="chart"></i></button>
+    </footer>
+    <dialog id="dialog" aria-labelledby="title">
+      <div class="modal-top">
+        <h2 id="title"></h2>
+        <button data-icon="x" aria-label="Close" id="close"></button>
+      </div>
+      <div id="contents"></div>
+    </dialog>
+    <script>
+      /* LAB_SCRIPT */
+    </script>
+  </body>
+</html>
