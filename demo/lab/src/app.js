@@ -1,10 +1,15 @@
+import { createTour } from './tour.js';
 import { presenter } from './presenter.js';
 import { createScene, sky } from './scene.js';
 import { draw, clearEvents, axes } from './sensors.js';
-import results from './results.json';
+import results from './results.json' with { type: 'json' };
+import { pairs } from './metrics.js';
+import { createBenchmark } from './benchmark.js';
 
 const $ = (id) => document.getElementById(id);
 const paths = {
+  sound: 'M3 9h4l5-4v14l-5-4H3zM16 8q4 4 0 8M19 5q7 7 0 14',
+  silent: 'M3 9h4l5-4v14l-5-4H3zM16 9l6 6m0-6-6 6',
   camera: 'M4 5h10a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2M16 10l6-4v12l-6-4',
   info: 'M12 11v6m0-10v.2 M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0',
   expand: 'M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6',
@@ -32,8 +37,6 @@ const demos = [
   {
     name: 'Glare',
     icon: 'sun',
-    heading: 'Glare simulator',
-    intro: 'Click the spacecraft to move the glare. The map shows where the RGB camera loses detail.',
     labels: ['RGB camera', 'Clipping map', 'Surface clipped'],
     ranges: [
       ['glare', 'Glare intensity', 0, 100, '%'],
@@ -45,9 +48,6 @@ const demos = [
   {
     name: 'Event camera',
     icon: 'pulse',
-    heading: 'Event camera',
-    intro:
-      'Rotate the spacecraft, then stop. Mint marks pixels getting brighter, orange marks pixels getting darker.',
     labels: ['RGB camera', 'Event activity', 'Pixels firing this frame'],
     ranges: [
       ['speed', 'Rotation speed', 0, 60, '°/s'],
@@ -59,9 +59,6 @@ const demos = [
   {
     name: 'Fusion gate',
     icon: 'gate',
-    heading: 'Fusion gate',
-    intro:
-      'Clipped patches shift weight toward events. Toggle the gate to compare with an equal blend of both sensors.',
     labels: ['Clipping map', 'Illustrative blend', 'Peak event weight'],
     ranges: [
       ['glare', 'Glare intensity', 0, 100, '%'],
@@ -73,9 +70,6 @@ const demos = [
   {
     name: 'Pose solver',
     icon: 'pose',
-    heading: 'Pose solver',
-    intro:
-      'Add noise to simulated landmarks. The solver fits a 3D pose to the orange dots. Mint rings show its fit.',
     labels: ['Observations', 'Reprojection', 'Live rotation error'],
     ranges: [
       ['noise', 'Landmark noise', 0, 45, ' px'],
@@ -93,6 +87,8 @@ const defaults = {
   threshold: 21,
   slope: 5,
   bypass: false,
+  weights: false,
+  grid: false,
   noise: 18,
   points: 12,
 };
@@ -125,22 +121,50 @@ $('scores').innerHTML = [
   .join('');
 const dialog = $('dialog');
 function open(title, html) {
+  tour?.pause();
   $('title').textContent = title;
   $('contents').innerHTML = html;
   if (!dialog.open) dialog.showModal();
 }
 presenter(open);
+const methodName = (row) => row.name.replace(/, clean-trained$/, '');
 function showResults(key = 'real') {
-  const sorted = [...results].sort((a, b) => (key === 'success' ? b[key] - a[key] : a[key] - b[key]));
-  const keys = ['sim', 'real', 'success'];
+  const sorted = [...results].sort((a, b) => a[key] - b[key]);
+  const keys = ['sim', 'real'];
+  const training = (row) => (row.glare === null ? 'N/A' : row.glare ? 'With glare' : 'Without glare');
   open(
     'Measured results',
-    `<p>In simulated glare, attention with a clipping bias had the lowest mean rotation error. On real sequences, RGB alone beat every fusion method. Training RGB with glare reduced real error from <b>65.4° to 31.5°</b>.</p>
- <table><thead><tr><th>Method</th>${keys.map((k, i) => `<th aria-sort="${key === k ? (k === 'success' ? 'descending' : 'ascending') : 'none'}"><button data-sort="${k}">${['Sim. error', 'Real error', 'Real success'][i]} ${k === 'success' ? '↑' : '↓'}</button></th>`).join('')}</tr></thead>
- <tbody>${sorted.map((r) => `<tr><td>${r.name}</td>${keys.map((k) => `<td class="${r === best(k) ? 'best' : ''}">${fmt(r[k], k)}</td>`).join('')}</tr>`).join('')}</tbody></table>
- <p>Click a metric to sort. Highlighted cells are column bests. Errors are frame-weighted mean rotation errors. Joint success requires rotation within 10° and position within 10 mm on the same frame.</p>
- <p>All 11 configurations, three spacecraft, one seed, EPnP. Synthetic glare validation covers 1,920 frames and was used for checkpoint selection. The frozen real test covers 7,894 frames in 24 sequences. These saved measurements stay fixed while you interact.</p>
- <a target="_blank" rel="noopener" href="https://github.com/Jasper-256/cmpe-249-project/blob/0a8a148c4f8be233dd872764dad5dbcbe61b545d/outputs/report/progress_data.json">Experiment data ↗</a>`,
+    `<section class="glare-comparison" aria-label="Real rotation error by training condition">
+      <h3>Effect of glare training</h3>
+      <p>Mean rotation error on the same 7,894 real frames. Lower is better.</p>
+      <table aria-label="Matched training runs">
+        <thead><tr><th>Method</th><th>Without glare</th><th>With glare</th><th>Reduction</th></tr></thead>
+        <tbody>${pairs
+          .map(
+            ({ clean, augmented }) => `<tr>
+          <td>${methodName(clean)}</td><td>${fmt(clean.real, 'real')}</td>
+          <td>${fmt(augmented.real, 'real')}</td>
+          <td class="reduction">↓ ${Math.round(100 * (1 - augmented.real / clean.real))}%</td>
+        </tr>`,
+          )
+          .join('')}</tbody>
+      </table>
+    </section>
+    <table class="all-methods" aria-label="All training configurations">
+      <thead><tr><th>Method</th><th>RGB training</th>${keys.map((k, i) => `<th aria-sort="${key === k ? 'ascending' : 'none'}"><button data-sort="${k}">${['Sim. error', 'Real error'][i]} ↓</button></th>`).join('')}</tr></thead>
+      <tbody>${sorted
+        .map(
+          (row) => `<tr>
+        <td>${methodName(row)}</td>
+        <td class="training" data-glare="${row.glare}">${training(row)}</td>
+        ${keys.map((k) => `<td class="${row === best(k) ? 'best' : ''}">${fmt(row[k], k)}</td>`).join('')}
+      </tr>`,
+        )
+        .join('')}</tbody>
+    </table>
+    <p>Click an error column to sort. Highlights mark the lowest mean rotation error. Both training conditions included noise and blur. Only RGB and mean fusion were trained both ways. Event-only models have no RGB input.</p>
+    <p>Three spacecraft · One seed · EPnP · 1,920 synthetic glare validation frames · 24 real sequences. Errors are weighted by frame count.</p>
+    <a target="_blank" rel="noopener" href="https://github.com/Jasper-256/cmpe-249-project/blob/0a8a148c4f8be233dd872764dad5dbcbe61b545d/outputs/report/progress_data.json">Experiment data ↗</a>`,
   );
   document.querySelectorAll('[data-sort]').forEach(
     (b) =>
@@ -154,9 +178,10 @@ $('about').onclick = () =>
   open(
     'Spacecraft Pose Lab',
     `<p><b>Does knowing where glare occurs help a model combine RGB and event cameras?</b> Explore the mechanisms here, then open All results to see the experiments.</p>
-<p><b>Controls</b> · Drag or use WASD to rotate. Scroll, pinch or use + / − to zoom. R resets the view. Use 1–4 or the arrow keys to switch demos. Space toggles the current demo’s action.</p>
+<p><b>Controls</b> · Drag or use WASD to rotate. Scroll, pinch or use + / − to zoom. R resets the view. Use 1–5 to switch chapters. Press Space or → to advance and ← to go back. Play narration starts at the current cue.</p>
 <p><b>Live simulation</b> · The viewer renders simplified FRESH geometry with artistic materials. A simulated reflection clips RGB pixels. The map measures clipping in 16 × 16 patches at the project's 254/255 threshold. The event preview thresholds changes in log brightness before RGB clipping and briefly retains recent events.</p>
 <p><b>Fusion and pose</b> · The preview applies the initial gate rule to image colors to explain feature weighting. The pose demo fits synthetic landmarks by minimizing reprojection error, starting from a perturbed pose. Neither runs the trained network. Only the benchmark shows measured model results.</p>
+<p><b>Measured comparisons</b> · In the pooled view, SOHO represents all three spacecraft. The angle from each reference ring to the corresponding dot equals the measured mean rotation error. We use a single rotation axis for illustration. Actual landmark positions and error directions vary by frame. Choose a target to see its own scores.</p>
 <p><b>Advait Shinde &amp; Jasper Morgal</b> · CMPE 249 · San José State University<br>Geometry adapted from <a href="https://doi.org/10.5281/zenodo.15861758" target="_blank" rel="noopener">FRESH</a> by Mohsi Jawaid, Marcus Märtens and Tat-Jun Chin, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>.</p>`,
   );
 $('close').onclick = () => dialog.close();
@@ -174,7 +199,7 @@ $('full').onclick = async () => {
     await document.documentElement.requestFullscreen();
 };
 if (!document.fullscreenEnabled) $('full').style.display = 'none';
-function sync() {
+function syncRanges() {
   const d = demos[mode];
   for (const [k, , lo, hi, unit, div] of d.ranges) {
     const el = $(k);
@@ -182,6 +207,10 @@ function sync() {
     el.style.setProperty('--fill', ((state[k] - lo) / (hi - lo)) * 100 + '%');
     $(k + 'Out').textContent = (div ? (state[k] / div).toFixed(2) : state[k]) + unit;
   }
+}
+function sync() {
+  const d = demos[mode];
+  syncRanges();
   const active = [sweep, spin, state.bypass, state.noise === 0][mode];
   $('action').innerHTML =
     icon([sweep ? 'pause' : 'sweep', spin ? 'pause' : 'spin', 'gate', 'pose'][mode]) +
@@ -201,10 +230,6 @@ function selectMode(index) {
     state.bypass = false;
   }
   const d = demos[mode];
-  [...$('tabs').children].forEach((b, i) => pressed(b, i === mode));
-  $('count').textContent = 'DEMO  0' + (mode + 1) + ' / 04';
-  $('heading').textContent = d.heading;
-  $('intro').textContent = d.intro;
   ['alabel', 'blabel', 'liveLabel'].forEach((id, i) => ($(id).textContent = d.labels[i]));
   $('controls').innerHTML = d.ranges
     .map(
@@ -222,10 +247,6 @@ function selectMode(index) {
       if (k === 'speed') spin = !!state.speed;
       sync();
     };
-  $('advance').innerHTML =
-    mode === 3
-      ? 'Compare all results ' + icon('chart')
-      : 'Next demo · ' + demos[mode + 1].name + icon('arrow');
   clearEvents();
   sync();
 }
@@ -241,9 +262,6 @@ $('action').onclick = () => {
   if (mode === 3) state.noise = state.noise ? 0 : defaults.noise;
   sync();
 };
-$('advance').onclick = () => (mode === 3 ? showResults() : selectMode(mode + 1));
-$('next').onclick = () => selectMode(mode + 1);
-$('prev').onclick = () => selectMode(mode - 1);
 function toggleSpin() {
   spin = !spin;
   if (spin && !state.speed) state.speed = defaults.speed;
@@ -275,6 +293,7 @@ function size() {
   const w = viewport.clientWidth,
     h = viewport.clientHeight;
   sim.resize(w, h, Math.min(1.6, window.devicePixelRatio));
+  benchmark?.invalidate();
   overlay.canvas.width = w;
   overlay.canvas.height = h;
   sky($('sky'), w, h);
@@ -315,6 +334,7 @@ space.onpointermove = (e) => {
 };
 space.onpointerup = (e) => {
   if (start && mode === 0) {
+    if (!state.glare) state.glare = defaults.glare;
     const r = space.getBoundingClientRect(),
       side = Math.min(r.width, r.height * 1.32);
     state.position = Math.max(
@@ -343,18 +363,11 @@ space.addEventListener(
 const keyIsRange = (key) => key.startsWith('Arrow') || key === 'Home' || key === 'End';
 window.addEventListener('keydown', (e) => {
   if (dialog.open || e.metaKey || e.ctrlKey || e.altKey) return;
+  if (e.target.tagName === 'SELECT') return;
   if (e.target.tagName === 'INPUT' && keyIsRange(e.key)) return;
   const key = e.key.toLowerCase();
-  if (key === ' ' && e.target.tagName === 'BUTTON' && e.target.matches(':focus-visible')) return;
-  if (key === ' ') {
-    e.preventDefault();
-    $('action').click();
-  }
-  if (key === 'arrowright' || key === 'arrowleft') {
-    e.preventDefault();
-    selectMode(mode + (key === 'arrowright' ? 1 : -1));
-  }
-  if ('1234'.includes(key)) selectMode(+key - 1);
+  if (/^[1-5]$/.test(key)) tour.go((+key - 1) * 3);
+  if (benchmark.visible) return;
   if (key === 'r') reset();
   if (key === '=' || key === '+') zoom(1.1);
   if (key === '-') zoom(1 / 1.1);
@@ -364,13 +377,57 @@ window.addEventListener('keydown', (e) => {
     sync();
   }
 });
+let tour, benchmark;
+function applyTour({ craft, mode: page, settings, yaw, pitch, roll, zoom, chart }, jump, step) {
+  if (chart || benchmark.visible) {
+    const was = benchmark.visible;
+    benchmark.show(chart, jump);
+    if (chart) {
+      sweep = spin = false;
+      return;
+    }
+    if (was) {
+      select(craft);
+      size();
+    }
+  }
+  const switched = page !== mode || craft !== sim.name;
+  if (craft !== sim.name) select(craft);
+  if (page !== mode) selectMode(page);
+  if (step) {
+    $('heading').textContent = step.label;
+    $('intro').textContent = step.prompt;
+  }
+  if (jump || switched) clearEvents();
+  const oldBypass = state.bypass,
+    oldNoise = state.noise,
+    oldSpin = spin;
+  Object.assign(state, defaults, settings);
+  spin = mode === 1 && state.speed > 0;
+  sweep = false;
+  sim.reset();
+  sim.rotate(yaw, pitch, roll);
+  sim.scale(zoom);
+  if (
+    switched ||
+    jump ||
+    oldSpin !== spin ||
+    oldBypass !== state.bypass ||
+    (oldNoise === 0) !== (state.noise === 0)
+  )
+    sync();
+  else syncRanges();
+  dirty = true;
+}
 let decayUntil = 0;
 function animate(t) {
   requestAnimationFrame(animate);
   if (dialog.open || t - prev < 1000 / 42) return;
   const dt = Math.min(0.1, (t - prev) / 1000);
   prev = t;
-  if (spin) {
+  tour.frame();
+  if (benchmark.visible) return benchmark.paint(t);
+  if (spin && !tour.driving) {
     sim.rotate((dt * state.speed * Math.PI) / 180, 0, dt * 0.024);
     dirty = true;
   }
@@ -400,14 +457,16 @@ async function init() {
     btn.onclick = () => select(name);
     $('models').append(btn);
   }
-  demos.forEach((d, i) => {
+  [...demos, { name: 'Results', icon: 'chart' }].forEach((d, i) => {
     const btn = document.createElement('button');
     btn.innerHTML = icon(d.icon) + d.name;
-    btn.onclick = () => selectMode(i);
+    btn.onclick = () => tour.go(i * 3);
     $('tabs').append(btn);
   });
   select('SOHO');
   selectMode(0);
+  benchmark = createBenchmark(sim, icon);
+  tour = createTour({ apply: applyTour, icon });
   size();
   new ResizeObserver(size).observe(viewport);
   requestAnimationFrame(animate);

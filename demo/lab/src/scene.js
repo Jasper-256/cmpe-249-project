@@ -149,7 +149,7 @@ export async function createScene(canvas) {
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
   }
-  function render() {
+  function render(plate = false) {
     const focal = height / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)));
     const span = Math.min(width * 0.76, height * 1.13) * (active.name === 'Satty' ? 0.51 : 1) * zoom;
     distance = (2 * focal) / span;
@@ -174,7 +174,7 @@ export async function createScene(canvas) {
       return { x: (x0 + x1) / 2, y: (y0 + y1) / 2, w: x1 - x0, h: y1 - y0 };
     };
     let box = bounds();
-    const thumb = height < 180;
+    const thumb = plate || height < 180;
     const targetY = thumb ? height / 2 : height / 2 - 28;
     const overflow =
       Math.max(box.h / Math.max(100, height - (thumb ? 10 : 177)), box.w / (width * 0.89)) /
@@ -188,6 +188,28 @@ export async function createScene(canvas) {
     camera.setViewOffset(width, height, width / 2 - cx, height / 2 - cy, width, height);
     renderer.render(scene, camera);
     return { focal, dist: camera.position.z, q: q.clone(), marks: active.marks, cx, cy };
+  }
+
+  // Reuse one WebGL context and one render per distinct target for the comparison grid.
+  function plate(name, yaw, pitch, side) {
+    if (width !== side || height !== side || renderer.getPixelRatio() !== 1) resize(side, side);
+    select(name);
+    rotate(yaw, pitch);
+    if (name === 'SOHO') rotate(0, 0, 0.45);
+    const { q, focal, dist, cx, cy, marks } = render(true);
+    const project = (v) => {
+      screen.copy(v).applyQuaternion(q);
+      const s = focal / (dist - screen.z);
+      return [cx + s * screen.x - side / 2, cy - s * screen.y - side / 2];
+    };
+    const points = marks.map(project);
+    const bounds = [0, 0];
+    for (const v of active.vertices) {
+      const [x, y] = project(v);
+      bounds[0] = Math.max(bounds[0], Math.abs(x));
+      bounds[1] = Math.max(bounds[1], Math.abs(y));
+    }
+    return { canvas, points, bounds };
   }
 
   function thumbnails() {
@@ -208,6 +230,7 @@ export async function createScene(canvas) {
     render,
     reset,
     thumbnails,
+    plate,
     get name() {
       return active.name;
     },

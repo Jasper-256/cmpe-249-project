@@ -207,11 +207,12 @@ export function draw(view, overlay, a, b, model, mode, settings, dt) {
     overlay.drawImage(events.canvas, left, top, span, span);
     overlay.restore();
   }
-  if (mode === 2) {
+  if (mode === 2 || (mode === 0 && settings.grid)) {
     const d = span / grid;
     for (let i = 0; i < 256; i++) {
       const coverage = clipped[i] / (cell * cell);
-      const amount = settings.bypass ? 0 : 1 - 2 / (1 + Math.exp(coverage * settings.slope));
+      const amount =
+        mode === 0 ? coverage : settings.bypass ? 0 : 1 - 2 / (1 + Math.exp(coverage * settings.slope));
       const u = left + (i % 16) * d,
         v = top + Math.floor(i / 16) * d;
       overlay.strokeStyle = coverage > 0 ? '#ffe2abaf' : '#98b9db25';
@@ -219,6 +220,14 @@ export function draw(view, overlay, a, b, model, mode, settings, dt) {
       if (coverage > 0) {
         overlay.fillStyle = 'rgba(255,105,28,' + amount * 0.76 + ')';
         overlay.fillRect(u, v, d, d);
+        if (mode === 2 && settings.weights && coverage > 0.15 && d >= 26) {
+          overlay.font = 'bold ' + Math.round(d * 0.29) + 'px monospace';
+          overlay.textAlign = 'center';
+          overlay.fillStyle = '#08121dd9';
+          overlay.fillRect(u + 1, v + d * 0.27, d - 2, d * 0.46);
+          overlay.fillStyle = '#fff';
+          overlay.fillText(Math.round(50 * (1 + amount)) + '%', u + d / 2, v + d * 0.6);
+        }
       }
     }
   }

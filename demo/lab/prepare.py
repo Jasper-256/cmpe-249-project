@@ -25,14 +25,32 @@ def results():
     rows = []
     for row in report("report/progress_data.json")["real_v2"]["rows"]:
         totals = np.zeros(5)
+        training = set()
+        targets = {}
         for craft in ("cassini", "satty", "soho"):
             run = row["method"] + "-" + craft
             sim = report(f"runs/sim2real-hrnet/{run}/report.json")["outcome"]["evaluations"][
                 "validation_tss_sim2real"
             ]
-            lab = report(f"real-v2/{run}/real_report.json")["results"]["primary"]["pose"]
+            run_report = report(f"real-v2/{run}/real_report.json")
+            # Glare augmentation applies to RGB, leaving the event stream unchanged.
+            training.add(
+                None
+                if run_report["spec"]["modality"] == "event"
+                else {"natural": False, "tss": True}[run_report["training_protocol"]]
+            )
+            lab = run_report["results"]["primary"]["pose"]
             m, n = sim["frame_count"], lab["frame_count"]
             scores = lab["all_frames"]
+            targets[craft] = dict(
+                sim=sim["pose"]["all_frames"]["are_degrees_mean"],
+                real=scores["are_degrees_mean"],
+                validation=m,
+                frames=n,
+                sequences=len(
+                    run_report["results"]["primary"]["analysis"]["sequence_mean_are_deg"]
+                ),
+            )
             totals += [
                 m,
                 n,
@@ -44,7 +62,17 @@ def results():
         assert (m, n) == (1920, 7894)
         vals = [s / m, r / n, j / n]
         assert np.allclose(vals, [row["synthetic_glare_are_deg"], row["are_deg"], row["joint_pct"]])
-        rows.append(dict(name=row["label"], sim=vals[0], real=vals[1], success=vals[2]))
+        assert len(training) == 1
+        rows.append(
+            dict(
+                name=row["label"],
+                glare=training.pop(),
+                sim=vals[0],
+                real=vals[1],
+                success=vals[2],
+                targets=targets,
+            )
+        )
     assert len(rows) == 11
     Path("src/results.json").write_text(json.dumps(rows, indent=2) + "\n")
 
