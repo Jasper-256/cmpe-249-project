@@ -163,6 +163,49 @@ def pseudo_labels(
     return accepted, labels, stats
 
 
+def pseudo_labels_round2(
+    teacher_keypoints_xy: NDArray[np.float64],
+    student_keypoints_xy: NDArray[np.float64],
+    clipping: NDArray[np.float64],
+    landmarks_mm: NDArray[np.float64],
+    intrinsics: NDArray[np.float64],
+    config: PseudoLabelConfig | None = None,
+) -> tuple[NDArray[np.bool_], NDArray[np.float64], dict[str, float]]:
+    """Round-2 pseudo-labels from the RGB teacher and the round-1 event student together.
+
+    RGB keypoints are saturation-masked as in round 1; the student's keypoints are
+    added as a second correspondence set and RANSAC-EPnP picks the consistent subset
+    across both. A frame is accepted when the solve is valid and the inliers (from
+    either source) number at least ``min_inlier_fraction`` of the landmarks, so a
+    harsh frame with few trustworthy RGB points can still be labelled when the event
+    student agrees with them. The accepted pose is projected to every landmark.
+    """
+    config = config or PseudoLabelConfig()
+    keypoint_clip = keypoint_clipping(teacher_keypoints_xy, clipping)
+    discard = keypoint_clip > config.clip_threshold
+    kept = teacher_keypoints_xy.copy()
+    kept[discard] = np.nan
+    poses, valid, inlier_fraction = ransac_pose_from_sets(
+        [kept, student_keypoints_xy],
+        landmarks_mm,
+        intrinsics,
+        threshold_px=config.ransac_threshold_px,
+    )
+    joints = teacher_keypoints_xy.shape[1]
+    inliers = inlier_fraction * 2 * joints
+    accepted = valid & (inliers >= config.min_inlier_fraction * joints)
+    labels = project_landmarks(poses, landmarks_mm, intrinsics)
+    accepted &= np.all(np.isfinite(labels), axis=(1, 2))
+    stats = {
+        "frames": float(len(accepted)),
+        "accepted": float(accepted.sum()),
+        "accepted_fraction": float(accepted.mean()) if len(accepted) else 0.0,
+        "discarded_keypoint_fraction": float(discard.mean()),
+        "saturation_rate": float(discard.mean()),
+    }
+    return accepted, labels, stats
+
+
 @torch.no_grad()
 def adapt_batchnorm(model: torch.nn.Module, batches: Iterable[torch.Tensor]) -> int:
     """AdaBN: re-estimate every BatchNorm's running statistics on unlabeled inputs.

@@ -84,3 +84,18 @@ def test_adapt_batchnorm_updates_running_stats() -> None:
     assert seen == 24
     assert not model.training
     assert float(model[1].running_mean.abs().mean()) > 0.0
+
+
+def test_round2_labels_frame_when_rgb_is_mostly_clipped() -> None:
+    from saga_pose.training.crossmodal import pseudo_labels_round2
+
+    _, landmarks, intrinsics, truth = _scene(count=2, joints=12)
+    clipping = np.ones((2, 16, 16))  # every RGB keypoint saturated: round 1 cannot label
+    rgb = truth + 30.0
+    student = truth.copy()
+    student[:, :3] += 50.0  # a few bad event keypoints; RANSAC must reject them
+    accepted_r1, _, _ = pseudo_labels(rgb, clipping, landmarks, intrinsics, "saturation")
+    accepted, labels, _ = pseudo_labels_round2(rgb, student, clipping, landmarks, intrinsics)
+    assert not accepted_r1.any()
+    assert accepted.all()
+    assert np.abs(labels - truth).max() < 0.5

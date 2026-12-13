@@ -208,6 +208,11 @@ def build_item(
 
 def event_input(item_or_batch: dict[str, Tensor], representation: EventRepresentation) -> Tensor:
     """Return the chosen event representation as 3 channels for pretrained backbones."""
+    if representation == "temporal":
+        # Already 3 channels (current, recent, older windows): see saga_pose.data.temporal.
+        if "event_temporal" not in item_or_batch:
+            raise KeyError("event_temporal is missing; wrap the cache in TemporalEventDataset")
+        return item_or_batch["event_temporal"]
     if representation not in EVENT_REPRESENTATIONS:
         raise ValueError(f"unknown event representation: {representation}")
     key = f"event_{representation}"

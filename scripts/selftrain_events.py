@@ -2,9 +2,12 @@
 
 Stages (pre-registered in docs/real-v4-preregistration.md):
 
-  train   --arm st-sat|st-none|st-rand --seed S   self-train event students per object and fold
+  train   --arm ARM --seed S                      self-train event students per object and fold
+          (st-sat|st-none|st-rand: real-v4; tst1|st2|tst2: real-v5, event memory and round 2)
   adabn                                          AdaBN baseline per object and fold
   predict                                        test-fold keypoints of every event arm (label-free)
+  predict-adapt                                  adaptation-fold keypoints of a round-1 arm,
+                                                 label-free; the student half of round 2
   score   --confirm-preregistered                the single real-label evaluation (fourth look)
 
 Training and prediction read real RGB, real events and the real clipping map,
@@ -20,6 +23,7 @@ import json
 import math
 import subprocess
 import time
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any, cast
 
@@ -30,6 +34,7 @@ from torch.utils.data import DataLoader, Dataset, Subset
 from saga_pose.data.cache import FreshCropCacheDataset
 from saga_pose.data.dataset import FreshItem
 from saga_pose.data.sim2real import augment_batch, augment_config
+from saga_pose.data.temporal import TemporalEventDataset
 from saga_pose.models.heatmaps import decode_heatmap_argmax
 from saga_pose.training.crossmodal import (
     FOLDS,
@@ -38,6 +43,7 @@ from saga_pose.training.crossmodal import (
     adapt_batchnorm,
     fold_masks,
     pseudo_labels,
+    pseudo_labels_round2,
 )
 from saga_pose.training.engine import ModelSpec, build_model, forward, heatmap_loss, protocol_inputs
 
@@ -45,7 +51,25 @@ OBJECTS = ("cassini", "satty", "soho")
 CACHE = Path("data/fresh/cache/crop-v2")
 TEACHER = "outputs/real-v2/s2r-u-rgb-tss-{obj}"  # synthetic-trained RGB model, round 2
 STUDENT_INIT = "outputs/runs/events-v1/ev-noise-s{seed}-{obj}"  # best round-3 event arm
-ARM_MODES: dict[str, MaskMode] = {"st-sat": "saturation", "st-none": "none", "st-rand": "random"}
+TEMPORAL = Path("data/fresh/cache/temporal-v1")
+
+
+@dataclass(frozen=True)
+class Arm:
+    mode: MaskMode
+    temporal: bool = False
+    source: str | None = None  # round-1 arm whose adaptation-fold keypoints join round 2
+
+
+ARMS: dict[str, Arm] = {
+    "st-sat": Arm("saturation"),
+    "st-none": Arm("none"),
+    "st-rand": Arm("random"),
+    "tst1": Arm("saturation", temporal=True),
+    "st2": Arm("saturation", source="ev-st-sat-s249"),
+    "tst2": Arm("saturation", temporal=True, source="ev-tst1-s249"),
+}
+ARM_MODES: dict[str, MaskMode] = {name: arm.mode for name, arm in ARMS.items()}
 OUT = Path("outputs/selftrain")
 CKPT = Path("checkpoints/selftrain")
 MIN_ACCEPTED = 64
@@ -77,7 +101,7 @@ def _git_commit() -> str:
 class PseudoLabelled(Dataset[FreshItem]):
     """Real frames with pseudo-keypoints in place of the (never read) labels."""
 
-    def __init__(self, base: FreshCropCacheDataset, rows: np.ndarray, labels: np.ndarray) -> None:
+    def __init__(self, base: Dataset[FreshItem], rows: np.ndarray, labels: np.ndarray) -> None:
         self.base, self.rows, self.labels = base, rows, labels
 
     def __len__(self) -> int:
@@ -101,10 +125,27 @@ def _teacher(obj: str, cache: FreshCropCacheDataset) -> tuple[np.ndarray, np.nda
     return keypoints, np.arange(len(cache))
 
 
-def _student(obj: str, seed: int, device: torch.device) -> tuple[torch.nn.Module, ModelSpec, Path]:
+def _real(obj: str, temporal: bool) -> Dataset[FreshItem]:
+    cache = FreshCropCacheDataset(CACHE / f"real-{obj}")
+    if not temporal:
+        return cache
+    return TemporalEventDataset(cache, "frames", precomputed=TEMPORAL / f"real-{obj}")
+
+
+def _synthetic(obj: str, temporal: bool) -> Dataset[FreshItem]:
+    cache = FreshCropCacheDataset(CACHE / f"{obj}-train")
+    return TemporalEventDataset(cache, "pose") if temporal else cache
+
+
+def _student(
+    obj: str, seed: int, device: torch.device, temporal: bool = False
+) -> tuple[torch.nn.Module, ModelSpec, Path]:
     run = Path(STUDENT_INIT.format(seed=seed, obj=obj))
     report = json.loads((run / "report.json").read_text(encoding="utf-8"))
     spec = ModelSpec(**report["spec"])
+    if temporal:
+        # Same weights; the input becomes the 3-channel event-memory map.
+        spec = replace(spec, event_representation="temporal")
     checkpoint = Path(report["provenance"]["checkpoint"])
     state = torch.load(checkpoint, map_location=device, weights_only=True)
     joints = int(
@@ -122,12 +163,25 @@ def _array(cache: FreshCropCacheDataset, key: str) -> np.ndarray:
 
 
 def make_pseudo(
-    obj: str, fold: str, mode: MaskMode
+    obj: str, fold: str, mode: MaskMode, source: str | None = None
 ) -> tuple[np.ndarray, np.ndarray, dict[str, Any]]:
     cache = FreshCropCacheDataset(CACHE / f"real-{obj}")
     teacher, _ = _teacher(obj, cache)
     adapt, _ = fold_masks(cache.sequences, fold)
     rows = np.flatnonzero(adapt)
+    if source is not None:
+        stored = np.load(OUT / "adapt_keypoints" / f"{source}-{obj}-{fold}.npz")
+        if not np.array_equal(stored["rows"], rows):
+            raise ValueError(f"{source}-{obj}-{fold}: adaptation rows differ")
+        accepted, labels, stats = pseudo_labels_round2(
+            teacher[rows],
+            stored["keypoints_xy"].astype(np.float64),
+            _array(cache, "clipping_ratio")[rows],
+            _array(cache, "landmarks_object_mm")[rows],
+            _array(cache, "intrinsics")[rows],
+            PseudoLabelConfig(),
+        )
+        return rows[accepted], labels[accepted], stats
     accepted, labels, stats = pseudo_labels(
         teacher[rows],
         _array(cache, "clipping_ratio")[rows],
@@ -154,7 +208,8 @@ def _cycle(loader: DataLoader[FreshItem]) -> Any:
 
 def train(arm: str, seed: int) -> None:
     device = torch.device("cuda")
-    mode = ARM_MODES[arm]
+    arm_spec = ARMS[arm]
+    mode = arm_spec.mode
     for obj in OBJECTS:
         for fold in FOLDS:
             name = f"ev-{arm}-s{seed}-{obj}-{fold}"
@@ -164,13 +219,15 @@ def train(arm: str, seed: int) -> None:
                 continue
             torch.manual_seed(seed)
             np.random.seed(seed)
-            rows, labels, stats = make_pseudo(obj, fold, mode)
-            model, spec, init_ckpt = _student(obj, seed, device)
+            rows, labels, stats = make_pseudo(obj, fold, mode, arm_spec.source)
+            model, spec, init_ckpt = _student(obj, seed, device, arm_spec.temporal)
             out.mkdir(parents=True, exist_ok=True)
             record: dict[str, Any] = {
                 "name": name,
                 "arm": arm,
                 "mode": mode,
+                "temporal": arm_spec.temporal,
+                "round2_source": arm_spec.source,
                 "seed": seed,
                 "object": obj,
                 "fold": fold,
@@ -197,8 +254,8 @@ def train(arm: str, seed: int) -> None:
                     False  # pre-registered rule: too few pseudo-labels, keep the init
                 )
             else:
-                real = PseudoLabelled(FreshCropCacheDataset(CACHE / f"real-{obj}"), rows, labels)
-                synthetic = FreshCropCacheDataset(CACHE / f"{obj}-train")
+                real = PseudoLabelled(_real(obj, arm_spec.temporal), rows, labels)
+                synthetic = _synthetic(obj, arm_spec.temporal)
                 generator = torch.Generator().manual_seed(seed)
                 real_loader = DataLoader(
                     real,
@@ -394,7 +451,7 @@ def dann(seed: int) -> None:
 def _predict(
     model: torch.nn.Module,
     spec: ModelSpec,
-    cache: FreshCropCacheDataset,
+    cache: Dataset[FreshItem],
     rows: np.ndarray,
     device: torch.device,
 ) -> np.ndarray:
@@ -439,6 +496,50 @@ def adabn() -> None:
             print(f"adabn {obj} {fold} frames={seen}", flush=True)
 
 
+def _fold_model(
+    arm: str, obj: str, fold: str, joints: int, device: torch.device
+) -> tuple[torch.nn.Module, ModelSpec]:
+    if arm.startswith("ev-ref"):
+        model, spec, _ = _student(obj, int(arm.rsplit("s", 1)[1]), device)
+        return model, spec
+    state = torch.load(
+        CKPT / f"{arm}-{obj}-{fold}" / "model.pt", map_location=device, weights_only=True
+    )
+    spec = ModelSpec(**state["spec"])
+    model = build_model(spec, joints, pretrained=False).to(device)
+    model.load_state_dict(state["model"])
+    return model, spec
+
+
+def _joints(obj: str) -> int:
+    frames = np.load(Path(TEACHER.format(obj=obj)) / "frames_primary.npz")
+    return int(frames["predicted_keypoints_xy"].shape[1])
+
+
+def predict_adapt(arms: list[str]) -> None:
+    """Adaptation-fold keypoints of round-1 arms (label-free): the student half of round 2.
+
+    Each fold's model predicts the frames it adapted on, which is what self-training
+    round 2 uses; these predictions are never scored.
+    """
+    device = torch.device("cuda")
+    (OUT / "adapt_keypoints").mkdir(parents=True, exist_ok=True)
+    for obj in OBJECTS:
+        cache = FreshCropCacheDataset(CACHE / f"real-{obj}")
+        for arm in arms:
+            for fold in FOLDS:
+                target = OUT / "adapt_keypoints" / f"{arm}-{obj}-{fold}.npz"
+                if target.is_file():
+                    continue
+                adapt, _ = fold_masks(cache.sequences, fold)
+                rows = np.flatnonzero(adapt)
+                model, spec = _fold_model(arm, obj, fold, _joints(obj), device)
+                data = _real(obj, spec.event_representation == "temporal")
+                keypoints = _predict(model, spec, data, rows, device)
+                np.savez_compressed(target, rows=rows, keypoints_xy=keypoints.astype(np.float32))
+                print(f"adapt-predicted {arm} {obj} {fold}", flush=True)
+
+
 def predict(arms: list[str]) -> None:
     """Write outputs/selftrain/keypoints/<arm>-<obj>.npz in cache order (label-free)."""
     device = torch.device("cuda")
@@ -458,19 +559,9 @@ def predict(arms: list[str]) -> None:
             for fold in FOLDS:
                 _, test = fold_masks(cache.sequences, fold)
                 rows = np.flatnonzero(test)
-                if arm.startswith("ev-ref"):
-                    seed = int(arm.rsplit("s", 1)[1])
-                    model, spec, _ = _student(obj, seed, device)
-                else:
-                    state = torch.load(
-                        CKPT / f"{arm}-{obj}-{fold}" / "model.pt",
-                        map_location=device,
-                        weights_only=True,
-                    )
-                    spec = ModelSpec(**state["spec"])
-                    model = build_model(spec, joints, pretrained=False).to(device)
-                    model.load_state_dict(state["model"])
-                keypoints[rows] = _predict(model, spec, cache, rows, device)
+                model, spec = _fold_model(arm, obj, fold, joints, device)
+                data = _real(obj, spec.event_representation == "temporal")
+                keypoints[rows] = _predict(model, spec, data, rows, device)
             np.savez_compressed(
                 target,
                 sample_id=np.asarray(cache.sample_ids),
@@ -490,6 +581,8 @@ def main() -> int:
     da.add_argument("--seed", type=int, default=249)
     pr = sub.add_parser("predict")
     pr.add_argument("--arms", nargs="+", required=True)
+    pa = sub.add_parser("predict-adapt")
+    pa.add_argument("--arms", nargs="+", required=True)
     args = parser.parse_args()
     if args.stage == "train":
         train(args.arm, args.seed)
@@ -497,6 +590,8 @@ def main() -> int:
         adabn()
     elif args.stage == "dann":
         dann(args.seed)
+    elif args.stage == "predict-adapt":
+        predict_adapt(args.arms)
     else:
         predict(args.arms)
     return 0

@@ -66,12 +66,18 @@ def _holm(pvalues: dict[str, float]) -> dict[str, float]:
 
 
 def main() -> int:
+    global OUT, FRAMES, CONFIG
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--confirm-preregistered", action="store_true", required=True)
     parser.add_argument("--raw-root", type=Path, default=Path("data/fresh/raw"))
+    parser.add_argument("--config", type=Path, default=CONFIG)
+    parser.add_argument("--prereg", type=Path, default=Path("docs/real-v4-preregistration.md"))
+    parser.add_argument("--out", type=Path, default=OUT)
+    parser.add_argument("--frames", type=Path, default=FRAMES)
     args = parser.parse_args()
+    CONFIG, OUT, FRAMES = args.config, args.out, args.frames
     _committed(CONFIG)
-    _committed(Path("docs/real-v4-preregistration.md"))
+    _committed(args.prereg)
     OUT.mkdir(parents=True, exist_ok=True)
     if (OUT / "summary.json").is_file():
         raise SystemExit("real-v4 has already been scored; refusing to re-score")

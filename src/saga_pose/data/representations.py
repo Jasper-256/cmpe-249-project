@@ -36,7 +36,10 @@ import numpy as np
 from numpy.typing import NDArray
 from PIL import Image
 
-EventRepresentation = Literal["raw", "activity", "magnitude", "activity64", "activity_support"]
+# "temporal" is the 3-channel accumulated map built by saga_pose.data.temporal (not cached).
+EventRepresentation = Literal[
+    "raw", "activity", "magnitude", "activity64", "activity_support", "temporal"
+]
 # Stored in the crop-v2 cache (built by every archive item).
 CROP_V2_REPRESENTATIONS: Final[tuple[EventRepresentation, ...]] = ("raw", "activity", "magnitude")
 # Stored in the separate event-supp-v1 supplement cache.
