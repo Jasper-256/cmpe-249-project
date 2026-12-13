@@ -1,0 +1,654 @@
+\documentclass[conference]{IEEEtran}
+\IEEEoverridecommandlockouts
+
+\usepackage[T1]{fontenc}
+\usepackage{cite}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage[table]{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta,fit,calc}
+\usepackage{microtype}
+\usepackage{array}
+\usepackage[hidelinks]{hyperref}
+
+\input{generated/numbers.tex}
+
+\definecolor{hl}{HTML}{FDEBDD}
+\definecolor{clipc}{HTML}{F47230}
+\definecolor{fusc}{HTML}{257DE0}
+\makeatletter\let\inputtab\@@input\makeatother
+\newcommand{\dg}{\ensuremath{^\circ}}
+\newcommand{\repo}{\url{https://github.com/Jasper-256/cmpe-249-project}}
+% >>> Replace with the final video link before submitting <<<
+\newcommand{\videolink}{\textcolor{red}{[video link to be added]}}
+
+\begin{document}
+
+\title{Glare-Aware Event--RGB Fusion Does Not Transfer:\\
+A Controlled Sim-to-Real Study for Spacecraft Pose Estimation}
+
+\author{\IEEEauthorblockN{Advait Shinde \qquad Jasper Morgal}
+\IEEEauthorblockA{Department of Computer Engineering, San Jos\'e State University\\
+CMPE 249: Intelligent Autonomous Systems, Fall 2026\\
+Code: \repo \quad Video: \videolink}}
+
+\maketitle
+
+\begin{abstract}
+Event cameras keep reporting edges where sunlight glinting off a spacecraft
+saturates an RGB camera, which makes event--RGB fusion attractive for
+close-range pose estimation. We ask whether telling a fusion network where the
+RGB image is clipped helps it decide which sensor to trust, and whether that
+advantage survives the move from synthetic to real imagery. Using the FRESH
+dataset, we compare several fusion rules, including a lightweight
+clipping-aware gate, a matched control that never sees the clipping signal, and
+cross-modal attention, while keeping the architecture, data, and training budget
+fixed. All models are trained only on synthetic images and evaluated once on
+real harsh-lighting sequences using comparisons fixed in advance. On synthetic
+data, the rules that lean most heavily on events perform best, but on real data
+the ranking reverses and an RGB-only model outperforms every fusion rule
+overall. A label-free analysis traces this reversal to the event branch, whose
+simulated inputs differ markedly from real events. A trust signal can only help
+as much as the sensor it directs trust toward.
+\end{abstract}
+
+% ======================================================================
+\section{Introduction}
+
+Autonomous rendezvous, docking, and on-orbit servicing need the six-degree-of-freedom
+(6-DoF) pose of a target spacecraft from onboard cameras. The hardest moments
+for vision are also common ones: direct sunlight on reflective surfaces saturates
+large parts of a conventional image. Event cameras respond to per-pixel brightness
+\emph{changes} with high dynamic range~\cite{gallego2022survey}, so they keep seeing
+edges where an RGB frame is blown out. FRESH~\cite{fresh} recently released the
+first real, aligned event--RGB spacecraft dataset captured under harsh lighting,
+and fused the two sensors with a learning-free RANSAC step. Its authors argue
+that attention-based fusion ``makes the fusion itself susceptible to overfitting
+on the synthetic data''~\cite{fresh}, but they do not test a matched attention
+baseline.
+
+This project asks a narrower question with a physical motivation:
+\textbf{does an explicit, local signal of where the RGB image is clipped help a
+learned fusion network trust the right sensor on real data, beyond what a network
+of the same size learns without it?} Saturation is measurable from the pixels
+themselves, so a gate that lowers RGB trust where pixels are clipped is
+interpretable and nearly parameter-free. If physical constraints reduce
+overfitting to synthetic data, such a gate should transfer better than
+unconstrained learned fusion.
+
+The answer from our experiments is \textbf{no}, and the way the hypothesis fails
+is informative. Our claim is that \emph{under synthetic-only training, fusion
+rules that shift trust toward events under glare look best on synthetic data and
+worst on real data, because the simulated event stream is the less transferable
+sensor}. We support it with four contributions:
+\begin{enumerate}
+\item \textbf{A controlled fusion matrix.} Seven fusion rules share one two-stream
+architecture and training recipe. The matrix includes a parameter-matched control
+that isolates the clipping signal from model capacity, and attention fusion to
+test FRESH's overfitting concern. We train \TotalRuns{} models in total
+(\TotalHours{} GPU-hours on one laptop GPU).
+\item \textbf{A pre-registered, frozen real evaluation.} Checkpoints are hashed
+before unblinding, each is evaluated once, and the comparisons and multiplicity
+correction are fixed in advance. Test-time interventions on the clipping input
+show which direction it pushes the model.
+\item \textbf{A documented negative result with a mechanism.} The synthetic ranking
+reverses on real data. A label-free comparison of simulated and real event inputs
+explains why trusting events under glare backfires.
+\item \textbf{Transfer diagnoses for FRESH.} We trace a first round of near-chance
+real results to missing in-plane roll in the synthetic poses. We trace the
+universal SOHO failure to a viewpoint-specific half-turn ambiguity, not a label
+error.
+\end{enumerate}
+
+% ======================================================================
+\section{Related Work}
+
+\textbf{Spacecraft pose estimation.} Benchmarks such as SPEED~\cite{kisantal2020speed}
+and SPEED+~\cite{park2022speedplus} made the synthetic-to-real gap the central
+problem of learned spacecraft pose estimation. A common and strong pipeline
+regresses 2D keypoint heatmaps and recovers pose with PnP~\cite{chen2019satellite,perezvillar2022uda},
+which we follow with EPnP~\cite{epnp}. Other work closes the gap with augmentation
+and online refinement~\cite{park2023robust} or test-time adaptation~\cite{perezvillar2024tta},
+or replaces PnP with direct regression for real-time use~\cite{fastposevit}.
+We keep models frozen and use no real data in training. This isolates the effect
+of the fusion rule.
+
+\textbf{Event--RGB spacecraft pose.} FRESH~\cite{fresh,fresh_dataset} provides 24
+real sequences of three mock-ups under harsh lighting and low motion. It fuses
+per-sensor keypoints with RANSAC~\cite{ransac} and reports that fusion beats either
+sensor. Wang et~al.~\cite{wang2025crossmodal} fuse monocular and neuromorphic
+streams with CNN--Transformer attention. UE-Pose~\cite{uepose} weights keypoints
+by evidential uncertainty. Jawaid et~al.~\cite{jawaid2024tta} show that strong
+directional light creates spurious events and a sim-to-real gap even for event
+cameras, and they close it with certifiable test-time self-supervision. Our gate
+differs from uncertainty weighting in that its input is a measured physical
+quantity (pixel clipping), not a learned confidence.
+
+\textbf{Gated and attention fusion.} Learned gates weight modalities per sample
+or location~\cite{arevalo2017gmu,valada2020ssma}. Attention fusion~\cite{vaswani2017attention}
+dominates RGB--event tracking~\cite{zhu2023highrank,hou2024sdstrack}. Event--frame
+fusion is a standard response to high dynamic range in tracking and
+detection~\cite{zhang2021fenet,tomy2022fusing}. These methods are usually trained
+and tested on real data. Our setting asks whether the fusion rule itself survives
+a domain shift.
+
+\textbf{Simulated events.} Event simulators~\cite{esim,v2e} render events from
+frames with idealized thresholds and noise. Stoffregen et~al.~\cite{stoffregen2020sim2real}
+showed that matching the simulator's contrast thresholds to real sensors
+substantially narrows the sim-to-real gap for event-based networks.
+FRESH's synthetic events come from v2e~\cite{v2e,fresh}. Domain
+randomization~\cite{tobin2017dr} motivates our augmentation recipe.
+
+% ======================================================================
+\section{Method}
+
+\subsection{Task, data, and pose recovery}
+FRESH contains three spacecraft mock-ups (Cassini, Satty, SOHO). Training uses
+the synthetic renders with simulated events. Testing uses all 24 real sequences
+(3 objects $\times$ 4 trajectories $\times$ 2 distances, \RealFrames{} frames)
+with the authors' harsh-lighting and low-motion frame lists. Following FRESH, we
+train one model per object. Each frame is cropped to a square around the
+annotation box ($1.2\times$ padding), resized to $256\times256$, and passed to a
+network that predicts $J$ keypoint heatmaps ($J{=}18$ for Cassini and Satty, 26
+for SOHO) at $64\times64$. Keypoints are decoded by argmax with quarter-pixel
+refinement. Pose comes from EPnP~\cite{epnp} with Levenberg--Marquardt refinement.
+A failed solve receives FRESH's default pose (identity rotation, zero translation)
+and is scored, never dropped.
+
+\subsection{Architecture}
+Fig.~\ref{fig:arch} shows the model. Two ImageNet-pretrained HRNet-W18-Small-v2
+encoders~\cite{hrnet,wightman2019timm} with separate weights process the RGB crop
+and the event frame. Their features are fused at all five pyramid levels (strides
+2--32). A shared decoder (1$\times$1 laterals, upsampling to $64\times64$,
+conv--GroupNorm--GELU--conv) produces heatmaps. \textbf{Only the fusion rule
+changes between models.} Fusion modules are initialized from a forked random
+stream, so every rule shares the same decoder initialization.
+
+\begin{figure}[t]
+\centering
+\resizebox{\columnwidth}{!}{%
+\begin{tikzpicture}[
+  font=\scriptsize,
+  box/.style={draw, rounded corners=2pt, align=center, minimum height=0.75cm, inner sep=2pt},
+  arr/.style={-{Latex[length=1.6mm]}, semithick},
+  node distance=0.32cm and 0.38cm]
+\node[box, minimum width=1.25cm] (rgb) {RGB crop\\$256^2$};
+\node[box, minimum width=1.25cm, below=0.62cm of rgb] (ev) {Event frame\\(activity)};
+\node[box, minimum width=1.25cm, fill=clipc!12, draw=clipc, below=0.30cm of ev, text width=1.3cm] (s) {Clipping map $s$\\{\tiny $16{\times}16$ grid}};
+\node[box, right=of rgb, minimum width=1.35cm] (er) {HRNet-W18-S\\(RGB)};
+\node[box, right=of ev, minimum width=1.35cm] (ee) {HRNet-W18-S\\(event)};
+\node[box, fill=fusc!10, draw=fusc, minimum width=1.45cm, minimum height=1.9cm,
+      right=0.45cm of $(er.east)!0.5!(ee.east)$] (fu) {\textbf{Fusion rule}\\at 5 scales\\[1pt]\emph{the only part}\\\emph{that varies}};
+\node[box, right=of fu, minimum width=1.05cm] (dec) {Shared\\decoder\\$J{\times}64^2$};
+\node[box, right=0.3cm of dec, minimum width=0.9cm] (pnp) {EPnP\\+LM\\$\Rightarrow R,t$};
+\draw[arr] (rgb) -- (er);
+\draw[arr] (ev) -- (ee);
+\draw[arr] (er.east) -- (fu.west |- er.east);
+\draw[arr] (ee.east) -- (fu.west |- ee.east);
+\draw[arr, draw=clipc] (s.east) -| node[pos=0.25, below, text=clipc, font=\tiny] {gates only} (fu.south);
+\draw[arr] (fu) -- (dec);
+\draw[arr] (dec) -- (pnp);
+\draw[arr, draw=clipc, dashed] (rgb.west) -- ++(-0.22,0) |- (s.west);
+\node[text=clipc, font=\tiny, rotate=90, anchor=south] at ($(rgb.west)!0.5!(s.west) + (-0.22,0)$) {pixels $\ge254$};
+\end{tikzpicture}}
+\caption{Two-stream keypoint model. A per-level fusion module combines RGB
+features $r$ and event features $e$ as $g\,r+(1-g)\,e$. The rules differ in how
+the trust $g$ is computed (Table~\ref{tab:rules}). The clipping map is measured
+from the RGB pixels and is visible only to the clipping rules.}
+\label{fig:arch}
+\end{figure}
+
+\subsection{The clipping signal and the fusion rules}
+A pixel is \emph{clipped} when $\max(R,G,B)\ge254$. The clipping map $s$ is the
+fraction of clipped pixels in each cell of a $16\times16$ grid over the crop,
+resampled to each feature level. The proposed \textbf{clipping gate} computes, per
+channel $c$,
+\begin{equation}
+g_c = \sigma\!\left(b_c - \mathrm{softplus}(a_c)\, s\right),
+\end{equation}
+so trust in RGB can only fall as clipping rises (monotone by construction). It
+has one slope and one bias per channel, \ParamsClipFusion{} parameters across the
+five levels. The slope is initialized to $\mathrm{softplus}(a_c)=5$, so a fully
+clipped cell starts near $g=0.007$ (almost pure events) and a clean cell at
+$g=0.5$. Table~\ref{tab:rules} lists the comparators. The \textbf{constant
+control} is the identical module with $s$ replaced by 0: it has the same
+parameters but no physical input, which separates the signal from capacity.
+\textbf{Coarse attention} adds one pre-norm transformer block (width 128, 4 heads)
+over both sensors' tokens at strides 16 and 32. It is a zero-initialized
+residual on mean fusion; finer levels use mean fusion. The \textbf{clipping-bias}
+variant adds $\log g$ to RGB keys and $\log(1-g)$ to event keys.
+
+\begin{table}[t]
+\centering
+\caption{Fusion rules (sp = softplus). All share encoders, decoder, data, and
+training; RGB-only and event-only baselines use one encoder and the same decoder.}
+\label{tab:rules}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}lllr@{}}
+\toprule
+Rule & Trust in RGB, $g$ & Uses $s$ & Fusion params \\
+\midrule
+Mean & $0.5$ & no & 0 \\
+Content gate & $\sigma(W[r;e]+c)$ & no & 2.80\,M \\
+Content + clipping & $\sigma(W[r;e]+c-\mathrm{sp}(a)s)$ & yes & 2.80\,M \\
+\rowcolor{hl}Clipping gate & $\sigma(b-\mathrm{sp}(a)s)$ & yes & 3,968 \\
+Constant control & $\sigma(b)$ \ (same module, $s{:=}0$) & no & 3,968 \\
+Coarse attention & mean + attention residual & no & 898,304 \\
+Attn.\ + clip bias & attention keys biased by $g(s)$ & yes & 898,320 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Training}
+The synthetic renders never saturate, so a clipping-driven gate would never see
+its input change during training. We therefore add \emph{targeted specular
+saturation} (TSS): one to three blooming highlights on the spacecraft in half of
+the training images (event frames are untouched; Fig.~\ref{fig:inputs}). Models
+trained this way are ``glare-trained''; ``clean-trained'' controls skip TSS.
+
+All models use AdamW~\cite{loshchilov2019adamw} (learning rate $10^{-3}$, weight
+decay $10^{-4}$, batch 16, FP32), 300 warm-up steps, and cosine decay, with a
+visibility-weighted MSE loss on Gaussian heatmaps. We ran two rounds.
+\textbf{Round 1} (\ROneRuns{} models: 50 configurations $\times$ 3 objects,
+including three seeds for the central rules) used no augmentation beyond TSS.
+After round 1 failed on real data (\S\ref{sec:r1}), \textbf{round 2}
+(\RTwoRuns{} models) added a fixed sim-to-real recipe. It applies an in-plane
+rotation of up to $\pm180\dg$, scaling (0.8--1.15), and shifts ($\pm8\%$)
+identically to RGB, events, and $s$. It adds brightness, contrast, colour,
+ambient light, blur, and noise to RGB, and event dropout ($\le$30\%) plus added
+noise events ($\le$4\% density). This follows the augmentation families FRESH
+reports~\cite{fresh}. Round 2 trains on all synthetic training frames for up to 8
+epochs and selects the checkpoint with the lowest keypoint error on an augmented
+copy of the synthetic validation set. No real data are used for training or
+selection.
+
+\begin{figure}[t]
+\centering
+\setlength{\tabcolsep}{1pt}
+\begin{tabular}{cccc}
+\includegraphics[width=0.235\columnwidth]{figures/input_rgb.png} &
+\includegraphics[width=0.235\columnwidth]{figures/input_tss.png} &
+\includegraphics[width=0.235\columnwidth]{figures/input_clip.png} &
+\includegraphics[width=0.235\columnwidth]{figures/input_activity.png} \\[-1pt]
+\scriptsize RGB & \scriptsize RGB + TSS glare & \scriptsize clipping map $s$ & \scriptsize event activity
+\end{tabular}
+\caption{One synthetic SOHO training sample. TSS adds blooming highlights that
+clip RGB pixels; $s$ records where. Green circles are ground-truth keypoints.}
+\label{fig:inputs}
+\end{figure}
+
+\subsection{Evaluation protocol}
+\textbf{Metrics.} Absolute rotation error (ARE, degrees) and translation error
+(ATE, mm) per frame, the share of frames within 10\dg{}, and the share within
+both 10\dg{} and 10\,mm (``joint''). Results pool the three per-object models over
+all \RealFrames{} frames.
+\textbf{Freeze and pre-registration.} Before any round-2 model touched real data,
+we wrote the comparisons to test into a committed file. That file names one
+primary comparison (content + clipping gate vs.\ content gate, chosen in the
+original protocol) and a family of eight comparisons with Holm
+correction~\cite{holm1979}. Every checkpoint's SHA-256 is recorded in a freeze
+manifest, and the evaluator refuses changed or already-evaluated checkpoints.
+\textbf{Statistics.} Comparisons use sequence-mean errors, paired over the 24
+sequences, with 95\% bootstrap intervals (10,000 resamples over
+sequences~\cite{efron1993bootstrap}). They are repeated on the harsh-lighting
+frames and with a RANSAC pose solver (4\,px inlier threshold, frozen on synthetic
+validation).
+\textbf{Interventions.} At test time we shuffle $s$ within each image, set
+$s{=}0$, or force every gate to 0.5. These isolate what the clipping input does
+to a trained model.
+
+% ======================================================================
+\section{Experiments and Results}
+
+\subsection{Round 1: synthetic gains, no transfer}\label{sec:r1}
+Without geometric augmentation, round 1 reproduced the expected synthetic
+picture. Glare exposure decides robustness. Under TSS validation, mean fusion
+roughly halves the error of RGB only (\ROneMeanSeedAre\,$\pm$\,\ROneMeanSeedSd\dg{}
+vs.\ \ROneRgbSeedAre\,$\pm$\,\ROneRgbSeedSd\dg{} over three seeds), and the fusion
+rules are within seed noise of each other. A robust solver mattered as much as
+the fusion rule: on the same synthetic keypoints, RANSAC improves mean fusion from
+\SolverMeanTssEpnp\dg{} to \SolverMeanTss\dg, on par with our FRESH-style geometric
+fusion of RGB and event keypoints (\SolverGeoTss\dg).
+
+On the real sequences, however, all \ROneMethods{} learned configurations had a
+mean ARE of \ROneAreMin--\ROneAreMax\dg{} (a random rotation averages
+126.5\dg). At most \ROneTransTenMax\% of frames fell within 10\,mm. The
+geometric baseline failed too (\ROneGeoAre\dg). PnP on ground-truth real keypoints
+recovers the labelled pose, so labels and geometry are correct. The cause is pose
+coverage. Every synthetic training pose has zero in-plane roll, which matches
+FRESH's note that $z$-axis rotation is excluded at render time~\cite{fresh}. A
+typical real frame needs a median 42--83\dg{} of roll (per object) to reach the
+nearest training pose. Rotating synthetic validation images reproduces the
+failure without any real data: the same \RollModels{} checkpoints go from
+\RollPlainMin--\RollPlainMax\dg{} to \RollMin--\RollMax\dg. The pre-registered
+round-1 comparison (\ROnePrimDiff\dg, CI [\ROnePrimLo, \ROnePrimHi]) compares
+two models near chance, so we do not interpret it. Round 2 adds the roll
+augmentation described above.
+
+\subsection{Round 2: the synthetic ranking reverses on real data}
+Table~\ref{tab:main} and Fig.~\ref{fig:reversal} give the main results. With the
+sim-to-real recipe, models now transfer. RGB only reaches \RealRgbAre\dg{} mean ARE
+(\RealRgbCassini\dg{} on Cassini, \RealRgbJoint\% joint success overall), where
+every round-1 model was near chance. Glare training lowers real error by
+\CRgbGlareAbs\dg{} (RGB) and \CMeanGlareAbs\dg{} (mean fusion), so TSS was
+a useful design choice even though the real highlights differ from it.
+
+The fusion results do not survive the domain shift. On augmented synthetic glare,
+every fusion rule beats RGB only, and the rules that shift the most trust toward
+events win: attention with the clipping bias (\SynAttnClipGlare\dg), attention
+(\SynAttnGlare\dg), and the clipping gate (\SynClipGlare\dg, against
+\SynConstGlare\dg{} for its control). On real data the same rules are the worst
+fusion rules (\RealAttnAre\dg, \RealAttnClipAre\dg, \RealClipAre\dg). RGB only beats
+all of them. Event only, a strong model on synthetic data (\SynEventGlare\dg), is
+at \RealEventAre\dg{} on real data. Per object, the pattern is clearest on
+Cassini, where RGB only leads by a wide margin (\RealRgbCassini\dg{} vs.\ \RealMeanCassini\dg{}
+for the best fusion rule). On Satty the two content gates are slightly better than
+RGB only (\RealContentClipSatty\dg{} and \RealContentSatty\dg{} vs.\ \RealRgbSatty\dg), while
+the clipping gate and attention are again worse than mean fusion.
+
+\begin{table*}[t]
+\centering
+\caption{Round-2 results (single seed, EPnP). Synthetic columns are augmented
+validation sets (development numbers: checkpoints were selected on them). Real
+columns pool all 24 sequences (\RealFrames{} frames); the last three are mean ARE
+per object. The proposed rule is highlighted; the best real ARE is bold.}
+\label{tab:main}
+\footnotesize
+\setlength{\tabcolsep}{5pt}
+\begin{tabular}{@{}lcc|ccccccc@{}}
+\toprule
+& \multicolumn{2}{c|}{Synthetic, mean ARE (\dg)} & \multicolumn{7}{c}{Real sequences} \\
+Model & clean & glare & ARE (\dg) & ATE (mm) & $\le$10\dg{} (\%) & joint (\%) & Cassini & Satty & SOHO \\
+\midrule
+\inputtab generated/tab_main.tex 
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{figures/reversal.pdf}
+\caption{The synthetic ranking reverses on real data. Left: mean ARE on augmented
+synthetic glare validation. Right: the same checkpoints on the 24 real sequences.
+Markers show each per-object model and the bar the pooled mean. Rows are sorted
+by real error. The rules that rely most on events under glare (orange, and
+attention) are best on synthetic data and worst among fusion rules on real data.}
+\label{fig:reversal}
+\end{figure*}
+
+\subsection{Pre-registered comparisons and ablations}
+Table~\ref{tab:comp} reports the pre-registered tests. Each row is a controlled
+ablation: the two models differ in a single component.
+
+\begin{table*}[t]
+\centering
+\caption{Pre-registered paired comparisons on the real sequences (first model
+minus second; negative favours the first). $\Delta$ARE uses sequence means with
+a 95\% bootstrap interval. P: primary comparison, unadjusted. Holm: adjusted
+over the eight-comparison family. Harsh: frames labelled harsh lighting by the
+FRESH authors. RANSAC: the same comparison under the robust solver. expl.: exploratory, outside
+the family.}
+\label{tab:comp}
+\footnotesize
+\begin{tabular}{@{}lccccc@{}}
+\toprule
+Comparison (what it isolates) & $\Delta$ARE (\dg) [95\% CI] & $p$ (Holm) & $\Delta$ATE (mm) & Harsh $\Delta$ARE (\dg) & RANSAC $\Delta$ARE (\dg) \\
+\midrule
+\inputtab generated/tab_comparisons.tex 
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\textbf{The clipping signal does not help.} The primary comparison is a tie
+(\PrimDiff\dg, CI [\PrimLo, \PrimHi], $p=\PrimP$; translation \PrimAteDiff\,mm).
+The cleanest test of the physical signal, the clipping gate against its
+parameter-matched control, goes the wrong way. The gate is \CClipConstAbs\dg{} worse
+(CI [\CClipConstLo, \CClipConstHi], Holm $p=\CClipConstP$), and the gap grows to
+\CClipConstHarshAbs\dg{} on the harsh-lighting frames the gate was designed for. The
+gate is also \CClipMeanAbs\dg{} worse than plain averaging (Holm $p=\CClipMeanP$).
+The result holds under the RANSAC solver (\CClipConstRs\dg). The one place the
+signal helps is as a bias inside attention (\CAttnClipAttnAbs\dg{} better than attention,
+Holm $p=\CAttnClipAttnP$), which only partly offsets attention's own deficit.
+
+\textbf{Interventions show the direction of the harm.} Table~\ref{tab:interv}
+removes or scrambles the clipping input of trained models at test time. Zeroing
+$s$ makes the clipping gate \emph{better} by \IvClipZeroAbs\dg{} and \IvClipZeroAteAbs\,mm,
+as much as forcing all gates to 0.5 does (\IvClipBypassAbs\dg). Shuffling $s$
+within the image also helps (\IvClipShuffleAbs\dg). On real frames the trained gate
+gives clipped cells an RGB trust of \GateRealClipped{} against
+\GateRealUnclipped{} for unclipped cells (\GateSynClipped{} for clipped cells on
+synthetic glare). Clipping is everywhere in the real data: \ClipPrevalence\% of
+real crops contain a clipped cell, and a median \ClipPatchMin--\ClipPatchMax\% of
+cells are clipped. The gate therefore routes a sizeable part of every real image
+to the event branch, and that branch is unreliable (\S\ref{sec:events}). The
+controls behave as designed. The constant control and the content gate do not
+read $s$, so the clipping interventions leave them unchanged. This also checks
+the intervention code.
+
+\begin{table}[t]
+\centering
+\caption{Test-time interventions on real data: change in sequence-mean ARE (\dg)
+/ ATE (mm) relative to the unmodified model. Negative means the intervention
+\emph{improves} the model.}
+\label{tab:interv}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}lccc@{}}
+\toprule
+Model & shuffle $s$ & $s{=}0$ & all gates $=0.5$ \\
+\midrule
+\inputtab generated/tab_interventions.tex 
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{FRESH's attention concern is supported.} Coarse attention is
+\CAttnMeanAbs\dg{} worse than mean fusion on real data (CI [\CAttnMeanLo,
+\CAttnMeanHi], Holm $p\,\CAttnMeanP$), although it is better on synthetic glare.
+The RANSAC solver shrinks the gap to \CAttnMeanRsAbs\dg. The learned content gate
+behaves like mean fusion, and forcing its gates to 0.5 changes it little (\IvContentBypass\dg).
+
+\textbf{Fusion does not beat the better single sensor.} Mean fusion is
+\CMeanRgbAbs\dg{} worse than RGB only (Holm $p=\CMeanRgbP$) and
+\CMeanEventAbs\dg{} better than event only. Every fusion rule therefore sits between
+the two sensors, closer to RGB, and the event branch costs accuracy rather than
+adding it.
+
+\textbf{Solver ablation.} RANSAC re-solving of the same real keypoints raises the
+share of frames within 10\,mm for every glare-trained model (RGB only:
+\RealRgbTransTen\% $\to$ \RansacRealRgbTransTen\%). It does not change the
+conclusions: RGB only (\RansacRealRgbAre\dg) stays ahead of all fusion rules
+(\RansacRealContentClipAre--\RansacRealClipAre\dg), and the clipping gate stays
+last among them.
+
+\textbf{Reference to published numbers.} FRESH reports per-sequence success rates
+within 10\,mm of 0.29 (RGB), 0.32 (events), and 0.45 (RANSAC fusion), and within
+10\dg{} of 0.36, 0.33, and 0.55, using a detector, 512\,px inputs, and their own
+networks~\cite{fresh}. Our pooled RGB-only model reaches \RealRgbRotTen\% within
+10\dg{} and \RansacRealRgbTransTen\% within 10\,mm (RANSAC). The protocols differ
+(our crops come from the annotation box, at 256\,px), so these numbers are a rough
+reference, not a ranking. A real difference remains: FRESH's event-only network
+transfers and ours does not, which points to our event pipeline (\S\ref{sec:events}).
+
+\subsection{System cost}
+Table~\ref{tab:system} reports deployment-relevant costs. Every fusion model runs
+two encoders, so fusion roughly doubles compute and latency over RGB only
+(\FlopsMean{} vs.\ \FlopsRgb{} GFLOPs; \LatMean{} vs.\ \LatRgb{}\,ms per frame on
+a laptop CPU). The rule itself is a small part of the cost: the clipping gate adds
+\ParamsClipFusion{} parameters and negligible compute over mean fusion. On real
+data this doubled cost buys lower accuracy.
+
+\begin{table}[t]
+\centering
+\caption{Inference and training cost. Parameters and forward FLOPs at batch 1
+($256\times256$ inputs, $J{=}18$), median latency over 50 runs on an Apple M1 (CPU, 4
+threads; GPU via MPS). Training is minutes per object on one RTX 5060 Laptop GPU
+(round 2). Weights do not affect these costs.}
+\label{tab:system}
+\scriptsize
+\setlength{\tabcolsep}{2.2pt}
+\begin{tabular}{@{}lccccccc@{}}
+\toprule
+& Params & Fusion & GFLOPs & CPU & MPS & Train & Real ARE \\
+Model & (M) & params & & (ms) & (ms) & (min) & (\dg) \\
+\midrule
+\inputtab generated/tab_system.tex 
+\bottomrule
+\end{tabular}
+\end{table}
+
+% ======================================================================
+\section{Failure Analysis, Negative Results, and Limitations}
+
+\subsection{Why trusting events under glare backfires}\label{sec:events}
+The reversal has a simple reading. Every rule that does well on synthetic glare
+does so by moving trust from saturated RGB to events. That works only if the
+event branch transfers, and ours does not (\RealEventAre\dg{} on real data against
+\SynEventGlare\dg{} on synthetic). To test this reading without using any model
+predictions, we compared the event inputs themselves across domains
+(Table~\ref{tab:events}, Figs.~\ref{fig:eventgap} and~\ref{fig:eventex}).
+
+\begin{table}[t]
+\centering
+\caption{Label-free comparison of event inputs (medians over crops). Object
+contrast is the activity inside the object box divided by the activity in the
+surrounding background. $^\dagger$Object contrast below 2.}
+\label{tab:events}
+\scriptsize
+\setlength{\tabcolsep}{2.5pt}
+\begin{tabular}{@{}lccc@{}}
+\toprule
+Statistic & Synthetic & Synth.\ + aug. & Real \\
+\midrule
+\inputtab generated/tab_events.tex 
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{figures/event_gap.pdf}
+\caption{Event input statistics per domain. Boxes span the 25th--75th
+percentile, whiskers the 5th--95th, and the black line marks the median. The
+augmentation matches the real object contrast only by adding scattered noise
+(isolated pixels); the real degradation is spatially structured haze.}
+\label{fig:eventgap}
+\end{figure}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{figures/event_examples.png}
+\caption{Event activity maps as the network receives them: synthetic (top), after
+our augmentation (middle), and real (bottom). Real maps range from clean edges to
+haze and near-empty frames.}
+\label{fig:eventex}
+\end{figure}
+
+Three differences stand out. First, the \textbf{signal is weaker}. In synthetic
+crops the object is \EvContrastSyn$\times$ more active than its background; in real
+crops the median ratio is \EvContrastReal, and \EvWeakReal\% of real frames fall
+below 2. Second, the \textbf{event encoding differs}. Native synthetic event
+frames contain only 3 grey levels and no negative polarity. Real frames use all
+256 levels, \EvNegReal\% of pixels carry negative polarity, and \EvResidueReal\%
+carry sub-threshold residue. Our activity map ($|x-\text{neutral}|\ge32$) keeps
+both polarities on real data, so real edges look different from the single
+polarity seen in training. Third, \textbf{our augmentation covers the gap only
+marginally}. It brings the median contrast to \EvContrastAug{} and cuts the share
+of real frames outside the synthetic 1--99th percentile of event density from
+\EvOutsideSynMin--\EvOutsideSynMax\% to \EvOutsideAugMin--\EvOutsideAugMax\%
+(per object). It does so with scattered salt noise, which leaves about half the
+active pixels isolated, against \(\sim\)10\% in real data. The real degradation is
+structured: haze near the object and frames with almost no events during low
+motion. A pipeline audit rules out a misalignment bug. The cross-correlation between
+event activity and RGB edges peaks within 2\,px of zero shift in \EvAlignedSeqs{} of
+\EvAlignSeqs{} sequences.
+
+These statistics are descriptive. They show that the event input is far more out
+of distribution than the RGB input, consistent with the reversal. They do not by
+themselves prove that a better event simulation would rescue the clipping gate;
+that experiment is future work.
+
+\subsection{SOHO: a viewpoint-specific half-turn ambiguity}
+SOHO fails for every model (\RealSohoMin--\RealSohoMax\dg{} mean ARE, excluding
+event only). A forensic audit, using real labels only for diagnosis, finds the
+error concentrated in trajectory~4. There, \SohoFlipShareMin--\SohoFlipShareMax\%
+of RGB-only frames are off by more than 150\dg{} (median
+\SohoMedErrMin--\SohoMedErrMax\dg), and a single half-turn about one fixed body
+axis reduces the median error to \SohoAfterFlipMin--\SohoAfterFlipMax\dg. The labels
+are right: a CAD silhouette rendered at the ground-truth pose matches the real
+RGB foreground better than the prediction in \SohoGtBetterMin--\SohoGtBetterMax\%
+of frames. Coverage is not the problem either (nearest training pose within
+\SohoCovMax\dg{} once roll is allowed). Instead, from trajectory-4 viewpoints the
+flipped spacecraft's silhouette overlaps the true one strongly (median IoU
+\SohoFlipIouMin--\SohoFlipIouMax, against \SohoFlipIouOtherMin--\SohoFlipIouOtherMax{}
+on other trajectories). Averaged over all round-2 models, \SohoNearFlipRunsMin--\SohoNearFlipRunsMax\%
+of trajectory-4 frames are near-flips, against at most \NearFlipOtherMax\% on any
+Cassini or Satty sequence. Scoring the half-turn as equivalent, a post hoc
+analysis with an axis fitted on these predictions, would cut RGB-only SOHO error
+from \SohoRgbOrig\dg{} to \SohoRgbSym\dg. We report it only as a diagnosis. The
+primary metric is unchanged. The clipping-gate conclusions do not depend on SOHO:
+on Cassini and Satty alone the clipping gate is still worse than its control and
+mean fusion, and attention is still the worst fusion rule (Table~\ref{tab:main}).
+
+\subsection{Limitations and threats to validity}
+\begin{itemize}
+\item \textbf{Single seed in round 2.} Round-1 seeds showed a standard deviation
+of 1.3--2.2\dg{} on synthetic glare. The main real effects (4--10\dg, with
+intervals excluding zero) are larger, but seed variance on real data is
+unmeasured.
+\item \textbf{The real set was seen twice.} Round 1 was evaluated once, and the
+round-2 roll range was motivated by real \emph{pose labels} (not model errors).
+Round 2 is therefore a disclosed second look. No checkpoint, threshold, or
+augmentation magnitude was tuned on real results, and the round-2 comparisons
+were committed before evaluation.
+\item \textbf{Oracle crops and resolution.} All models crop from the annotation
+box at 256\,px. This helps every model equally but makes absolute numbers
+optimistic and not comparable with FRESH's detector-based 512\,px pipeline.
+\item \textbf{Our event branch, not event cameras.} The negative result is
+conditional on our event representation and augmentation. FRESH's event network
+does transfer~\cite{fresh}. A matched reproduction of FRESH's full pipeline and of
+UE-Pose~\cite{uepose} was out of scope.
+\item \textbf{Glare model.} TSS is a hand-designed highlight model. Real clipping
+is more widespread (present in every real crop), so the gate sees a different
+input distribution at test time.
+\end{itemize}
+
+% ======================================================================
+\section{Conclusion and Future Work}
+
+We asked whether telling a learned event--RGB fusion network where RGB is clipped
+helps it transfer from synthetic training to real harsh-lighting spacecraft
+imagery. In a controlled, pre-registered study it does not. The clipping gate is
+worse than its parameter-matched control and than plain averaging. Removing its
+clipping input at test time makes it better. Learned attention, the rule that
+looks strongest on synthetic data, is the worst fusion rule on real data, as
+FRESH's authors suspected. The common cause is the sensor the rules shift trust
+toward: our simulated event stream is far less realistic than the rendered RGB,
+so trusting it more under glare hurts more. The general lesson is that a
+physically grounded trust signal does not by itself prevent sim-to-real failure;
+the trusted sensor must also transfer, and the synthetic ranking of fusion rules
+should not be taken at face value. Along the way we showed that roll coverage and
+glare exposure in training are each worth tens of degrees on FRESH, and that
+SOHO's failures are a view-dependent symmetry, not a labelling problem.
+
+The next step is to make the event branch transfer before re-testing the gate:
+event simulation with realistic thresholds, polarity, and background
+activity~\cite{stoffregen2020sim2real}, event-side augmentation modelled on the
+measured real statistics, or a small amount of unlabelled real event data. We
+also plan to decouple the rule (letting clipping lower RGB trust without raising
+event trust; this matrix is implemented but not yet trained), add seeds, and
+evaluate at 512\,px with a detector.
+
+\section*{Reproducibility}
+Code, configurations, frozen manifests, per-run reports, and the
+scripts that generate every table and figure in this paper are at \repo{}
+(\texttt{paper/} directory). Raw data and checkpoints are not redistributed.
+The FRESH dataset is available from Zenodo~\cite{fresh_dataset}.
+
+\bibliographystyle{IEEEtran}
+\bibliography{references}
+
+\end{document}

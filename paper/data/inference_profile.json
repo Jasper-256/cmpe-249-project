@@ -1,0 +1,137 @@
+{
+ "note": "random weights; batch 1; 256x256 RGB and event crops, 16x16 clipping grid; J=18",
+ "torch": "2.14.1",
+ "machine": "macOS-27.2.1-arm64-arm-64bit",
+ "processor": "arm",
+ "cpu_threads": 4,
+ "rows": [
+  {
+   "model": "rgb_only",
+   "params": 5412162,
+   "fusion_params": 0,
+   "gflops": 5.266386944,
+   "cpu": {
+    "median_ms": 39.89575000014156,
+    "p90_ms": 42.36937494715676,
+    "reps": 50
+   },
+   "mps": {
+    "median_ms": 37.257104500895366,
+    "p90_ms": 39.03033403912559,
+    "reps": 50
+   }
+  },
+  {
+   "model": "mean",
+   "params": 10658802,
+   "fusion_params": 0,
+   "gflops": 9.961299968,
+   "cpu": {
+    "median_ms": 77.58958349586464,
+    "p90_ms": 80.87620796868578,
+    "reps": 50
+   },
+   "mps": {
+    "median_ms": 74.6569374750834,
+    "p90_ms": 82.70037500187755,
+    "reps": 50
+   }
+  },
+  {
+   "model": "content_gate",
+   "params": 13454258,
+   "fusion_params": 2795456,
+   "gflops": 11.303477248,
+   "cpu": {
+    "median_ms": 84.08322901232168,
+    "p90_ms": 88.58495904132724,
+    "reps": 50
+   },
+   "mps": {
+    "median_ms": 77.30950048426166,
+    "p90_ms": 85.66820900887251,
+    "reps": 50
+   }
+  },
+  {
+   "model": "content_clip_gate",
+   "params": 13456242,
+   "fusion_params": 2797440,
+   "gflops": 11.303477248,
+   "cpu": {
+    "median_ms": 86.34781299042515,
+    "p90_ms": 105.22754199337214,
+    "reps": 50
+   },
+   "mps": {
+    "median_ms": 84.54033348243684,
+    "p90_ms": 88.02295796340331,
+    "reps": 50
+   }
+  },
+  {
+   "model": "clip_gate",
+   "params": 10662770,
+   "fusion_params": 3968,
+   "gflops": 9.961299968,
+   "cpu": {
+    "median_ms": 80.66650049295276,
+    "p90_ms": 90.60370799852535,
+    "reps": 50
+   },
+   "mps": {
+    "median_ms": 82.29089601081796,
+    "p90_ms": 89.93545902194455,
+    "reps": 50
+   }
+  },
+  {
+   "model": "clip_gate_constant",
+   "params": 10662770,
+   "fusion_params": 3968,
+   "gflops": 9.961299968,
+   "cpu": {
+    "median_ms": 79.46324997465126,
+    "p90_ms": 84.91662499727681,
+    "reps": 50
+   },
+   "mps": {
+    "median_ms": 81.50747898616828,
+    "p90_ms": 85.70720901479945,
+    "reps": 50
+   }
+  },
+  {
+   "model": "attention",
+   "params": 11557106,
+   "fusion_params": 898304,
+   "gflops": 10.280067072,
+   "cpu": {
+    "median_ms": 87.95297902543098,
+    "p90_ms": 106.82487499434501,
+    "reps": 50
+   },
+   "mps": {
+    "median_ms": 76.56704151304439,
+    "p90_ms": 84.62958398740739,
+    "reps": 50
+   }
+  },
+  {
+   "model": "attention_clip",
+   "params": 11557122,
+   "fusion_params": 898320,
+   "gflops": 10.280067072,
+   "cpu": {
+    "median_ms": 84.88991600461304,
+    "p90_ms": 90.97370901145041,
+    "reps": 50
+   },
+   "mps": {
+    "median_ms": 76.27937500365078,
+    "p90_ms": 85.4917080141604,
+    "reps": 50
+   }
+  }
+ ]
+}
