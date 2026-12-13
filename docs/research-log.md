@@ -901,3 +901,14 @@ pre-registration: the real set has been seen once.
 **Falsifiable synthetic check.** `scripts/synthetic_gap.py` evaluates round-1
 checkpoints on synthetic validation with roll only. If the roll explanation is
 right, their synthetic error must rise sharply under roll.
+
+
+## 2026-12-13 — Prior art for cross-modal self-training of the event branch (accessed 2026-12-13)
+
+| Source | Finding | Decision affected |
+| --- | --- | --- |
+| [Chen, CVPRW 2018](https://openaccess.thecvf.com/content_cvpr_2018_workshops/w12/html/Chen_Pseudo-Labels_for_Supervised_CVPR_2018_paper.html) | APS-frame detector pseudo-labels train an event network on paired DAVIS data. | Paired frame-to-event pseudo-labelling is prior art; cite. |
+| [ESS, ECCV 2022](https://arxiv.org/abs/2203.10016); [CMDA, ICCV 2023](https://arxiv.org/abs/2307.15942); [Network grafting, ECCV 2020](https://arxiv.org/abs/2003.10959) | Image-to-event transfer on paired or unpaired data for segmentation and detection. | No 6-DoF keypoint pose; frame the claim as combination plus application. |
+| [Wang et al. 2212.12103](https://arxiv.org/html/2212.12103); [Pérez-Villar et al. 2212.13415](https://arxiv.org/html/2212.13415) | SPEC2021 winners: PnP-filtered pseudo-labels reprojected into complete heatmaps, iterative. | Geometric pseudo-label completion is standard; our step follows it. |
+| [2611.09717](https://arxiv.org/html/2611.09717) | Event spacecraft pose sim-to-real on SPADES with CycleGAN, test-time BN and DANN; no RGB teacher. | Must-have baselines: AdaBN (included), DANN (next). |
+| [SMAE, CVPR 2023](https://openaccess.thecvf.com/content/CVPR2023/html/Yan_SMAE_Few-Shot_Learning_for_HDR_Deghosting_With_Saturation-Aware_Masked_Autoencoders_CVPR_2023_paper.html) | Saturation-aware masking in frame-only HDR. | No prior use of an RGB saturation map as a cross-modal supervision trust mask found (search not exhaustive). |

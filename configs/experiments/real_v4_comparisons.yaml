@@ -1,0 +1,33 @@
+# Real-v4: saturation-aware cross-modal self-training of the event branch.
+# Written 2026-12-13, before any real label is read for these models
+# (docs/real-v4-preregistration.md). Candidate minus baseline; negative = better.
+# Rotation error, SOHO scored up to its half-turn symmetry, RANSAC-EPnP 4 px for all arms,
+# per-sequence paired bootstrap (10,000 resamples), Holm across the primary family.
+event_arms:
+  - ev-ref-s249
+  - ev-ref-s250
+  - ev-ref-s251
+  - ev-adabn-s249
+  - ev-st-sat-s249
+  - ev-st-sat-s250
+  - ev-st-sat-s251
+  - ev-st-none-s249
+  - ev-st-rand-s249
+comparisons:
+  # primary family (Holm)
+  - {id: H1, primary: true, subset: overall, candidate: ev-st-sat-s249, baseline: ev-ref-s249, question: "self-training makes the event branch usable on real data"}
+  - {id: H2, primary: true, subset: harsh, candidate: "clipgate:ev-st-sat-s249", baseline: rgb, question: "with the self-trained event branch, clip-gated fusion beats RGB alone under harsh light"}
+  - {id: H3, primary: true, subset: overall, candidate: "clipgate:ev-st-sat-s249", baseline: rgb, question: "clip-gated fusion vs RGB alone over all frames"}
+  - {id: H4, primary: true, subset: overall, candidate: ev-st-sat-s249, baseline: ev-st-none-s249, question: "the saturation mask beats unmasked self-training"}
+  - {id: H5, primary: true, subset: overall, candidate: ev-st-sat-s249, baseline: ev-st-rand-s249, question: "the saturation mask beats a random mask of matched coverage"}
+  - {id: H6, primary: true, subset: overall, candidate: ev-st-sat-s249, baseline: ev-adabn-s249, question: "self-training beats normalization-statistics adaptation"}
+  # seed replication of H1 (rule: H1 holds only if all three seeds are negative)
+  - {id: R250, primary: false, subset: overall, candidate: ev-st-sat-s250, baseline: ev-ref-s250, question: "H1 replication, seed 250"}
+  - {id: R251, primary: false, subset: overall, candidate: ev-st-sat-s251, baseline: ev-ref-s251, question: "H1 replication, seed 251"}
+  # secondary (descriptive)
+  - {id: S1, primary: false, subset: harsh, candidate: ev-st-sat-s249, baseline: ev-ref-s249, question: "event branch on harsh frames"}
+  - {id: S2, primary: false, subset: harsh, candidate: "union:ev-st-sat-s249", baseline: rgb, question: "FRESH-style union RANSAC with the self-trained events, harsh"}
+  - {id: S3, primary: false, subset: overall, candidate: "union:ev-st-sat-s249", baseline: rgb, question: "FRESH-style union RANSAC, overall"}
+  - {id: S4, primary: false, subset: harsh, candidate: "clipgate:ev-st-sat-s249", baseline: "clipgate:ev-ref-s249", question: "does self-training matter for the fused result under harsh light"}
+  - {id: S5, primary: false, subset: low_motion, candidate: "clipgate:ev-st-sat-s249", baseline: rgb, question: "clip-gated fusion on low-motion frames"}
+  - {id: S6, primary: false, subset: harsh, candidate: "clipgate:ev-st-none-s249", baseline: rgb, question: "fusion with the unmasked student, harsh"}

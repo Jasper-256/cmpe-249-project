@@ -1,0 +1,371 @@
+"""Saturation-aware cross-modal self-training of the event branch (real-v4 study).
+
+Stages (pre-registered in docs/real-v4-preregistration.md):
+
+  train   --arm st-sat|st-none|st-rand --seed S   self-train event students per object and fold
+  adabn                                          AdaBN baseline per object and fold
+  predict                                        test-fold keypoints of every event arm (label-free)
+  score   --confirm-preregistered                the single real-label evaluation (fourth look)
+
+Training and prediction read real RGB, real events and the real clipping map,
+never real labels. Every real frame is predicted by the model of the fold that
+did NOT adapt on its trajectory.
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import math
+import subprocess
+import time
+from pathlib import Path
+from typing import Any, cast
+
+import numpy as np
+import torch
+from torch.utils.data import DataLoader, Dataset, Subset
+
+from saga_pose.data.cache import FreshCropCacheDataset
+from saga_pose.data.dataset import FreshItem
+from saga_pose.data.sim2real import augment_batch, augment_config
+from saga_pose.models.heatmaps import decode_heatmap_argmax
+from saga_pose.training.crossmodal import (
+    FOLDS,
+    MaskMode,
+    PseudoLabelConfig,
+    adapt_batchnorm,
+    fold_masks,
+    pseudo_labels,
+)
+from saga_pose.training.engine import ModelSpec, build_model, forward, heatmap_loss, protocol_inputs
+
+OBJECTS = ("cassini", "satty", "soho")
+CACHE = Path("data/fresh/cache/crop-v2")
+TEACHER = "outputs/real-v2/s2r-u-rgb-tss-{obj}"  # synthetic-trained RGB model, round 2
+STUDENT_INIT = "outputs/runs/events-v1/ev-noise-s{seed}-{obj}"  # best round-3 event arm
+ARM_MODES: dict[str, MaskMode] = {"st-sat": "saturation", "st-none": "none", "st-rand": "random"}
+OUT = Path("outputs/selftrain")
+CKPT = Path("checkpoints/selftrain")
+MIN_ACCEPTED = 64
+
+# Frozen training settings (identical for every self-training arm).
+EPOCHS = 6
+LEARNING_RATE = 2e-4
+WEIGHT_DECAY = 1e-4
+BATCH = 16
+WARMUP = 50
+REAL_AUGMENT = "sim2real-v1"
+SYN_AUGMENT = "sim2real-v1-native-noise"
+
+
+def _sha256(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(1 << 20), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def _git_commit() -> str:
+    return subprocess.run(
+        ["git", "rev-parse", "HEAD"], capture_output=True, text=True, check=True
+    ).stdout.strip()
+
+
+class PseudoLabelled(Dataset[FreshItem]):
+    """Real frames with pseudo-keypoints in place of the (never read) labels."""
+
+    def __init__(self, base: FreshCropCacheDataset, rows: np.ndarray, labels: np.ndarray) -> None:
+        self.base, self.rows, self.labels = base, rows, labels
+
+    def __len__(self) -> int:
+        return len(self.rows)
+
+    def __getitem__(self, index: int) -> FreshItem:
+        item = dict(self.base[int(self.rows[index])])
+        item["keypoints_xy"] = torch.as_tensor(self.labels[index], dtype=torch.float32)
+        return cast(FreshItem, item)
+
+
+def _teacher(obj: str, cache: FreshCropCacheDataset) -> tuple[np.ndarray, np.ndarray]:
+    """Teacher keypoints aligned to cache order, plus the cache rows (identity)."""
+    frames = np.load(Path(TEACHER.format(obj=obj)) / "frames_primary.npz")
+    index = {sample: row for row, sample in enumerate(cache.sample_ids)}
+    rows = np.asarray([index[str(sample)] for sample in frames["sample_id"]])
+    keypoints = np.full((len(cache), frames["predicted_keypoints_xy"].shape[1], 2), np.nan)
+    keypoints[rows] = frames["predicted_keypoints_xy"]
+    if np.isnan(keypoints).any():
+        raise ValueError(f"{obj}: teacher predictions do not cover every real frame")
+    return keypoints, np.arange(len(cache))
+
+
+def _student(obj: str, seed: int, device: torch.device) -> tuple[torch.nn.Module, ModelSpec, Path]:
+    run = Path(STUDENT_INIT.format(seed=seed, obj=obj))
+    report = json.loads((run / "report.json").read_text(encoding="utf-8"))
+    spec = ModelSpec(**report["spec"])
+    checkpoint = Path(report["provenance"]["checkpoint"])
+    state = torch.load(checkpoint, map_location=device, weights_only=True)
+    joints = int(
+        np.load(Path(TEACHER.format(obj=obj)) / "frames_primary.npz")[
+            "predicted_keypoints_xy"
+        ].shape[1]
+    )
+    model = build_model(spec, joints, pretrained=False).to(device)
+    model.load_state_dict(state["model"])
+    return model, spec, checkpoint
+
+
+def _array(cache: FreshCropCacheDataset, key: str) -> np.ndarray:
+    return np.asarray(cache.array(key)).astype(np.float64)
+
+
+def make_pseudo(
+    obj: str, fold: str, mode: MaskMode
+) -> tuple[np.ndarray, np.ndarray, dict[str, Any]]:
+    cache = FreshCropCacheDataset(CACHE / f"real-{obj}")
+    teacher, _ = _teacher(obj, cache)
+    adapt, _ = fold_masks(cache.sequences, fold)
+    rows = np.flatnonzero(adapt)
+    accepted, labels, stats = pseudo_labels(
+        teacher[rows],
+        _array(cache, "clipping_ratio")[rows],
+        _array(cache, "landmarks_object_mm")[rows],
+        _array(cache, "intrinsics")[rows],
+        mode,
+        PseudoLabelConfig(),
+    )
+    return rows[accepted], labels[accepted], stats
+
+
+def _warmup_cosine(total: int) -> Any:
+    def factor(step: int) -> float:
+        warm = min(1.0, (step + 1) / WARMUP)
+        return warm * 0.5 * (1 + math.cos(math.pi * min(step, total) / total))
+
+    return factor
+
+
+def _cycle(loader: DataLoader[FreshItem]) -> Any:
+    while True:
+        yield from loader
+
+
+def train(arm: str, seed: int) -> None:
+    device = torch.device("cuda")
+    mode = ARM_MODES[arm]
+    for obj in OBJECTS:
+        for fold in FOLDS:
+            name = f"ev-{arm}-s{seed}-{obj}-{fold}"
+            out = CKPT / name
+            if (out / "model.pt").is_file():
+                print(f"skip {name}", flush=True)
+                continue
+            torch.manual_seed(seed)
+            np.random.seed(seed)
+            rows, labels, stats = make_pseudo(obj, fold, mode)
+            model, spec, init_ckpt = _student(obj, seed, device)
+            out.mkdir(parents=True, exist_ok=True)
+            record: dict[str, Any] = {
+                "name": name,
+                "arm": arm,
+                "mode": mode,
+                "seed": seed,
+                "object": obj,
+                "fold": fold,
+                "pseudo": stats,
+                "accepted_adapt_frames": len(rows),
+                "init_checkpoint": str(init_ckpt),
+                "init_checkpoint_sha256": _sha256(init_ckpt),
+                "git_commit": _git_commit(),
+                "spec": spec.as_dict(),
+                "settings": {
+                    "epochs": EPOCHS,
+                    "lr": LEARNING_RATE,
+                    "weight_decay": WEIGHT_DECAY,
+                    "batch": BATCH,
+                    "warmup": WARMUP,
+                    "real_augment": REAL_AUGMENT,
+                    "syn_augment": SYN_AUGMENT,
+                    "pseudo_config": PseudoLabelConfig().__dict__,
+                },
+            }
+            started = time.perf_counter()
+            if len(rows) < MIN_ACCEPTED:
+                record["trained"] = (
+                    False  # pre-registered rule: too few pseudo-labels, keep the init
+                )
+            else:
+                real = PseudoLabelled(FreshCropCacheDataset(CACHE / f"real-{obj}"), rows, labels)
+                synthetic = FreshCropCacheDataset(CACHE / f"{obj}-train")
+                generator = torch.Generator().manual_seed(seed)
+                real_loader = DataLoader(
+                    real,
+                    batch_size=BATCH,
+                    shuffle=True,
+                    drop_last=True,
+                    generator=generator,
+                    num_workers=2,
+                )
+                syn_loader = DataLoader(
+                    synthetic,
+                    batch_size=BATCH,
+                    shuffle=True,
+                    drop_last=True,
+                    generator=torch.Generator().manual_seed(seed + 1),
+                    num_workers=2,
+                )
+                steps = EPOCHS * max(1, len(real) // BATCH)
+                optimizer = torch.optim.AdamW(
+                    model.parameters(), lr=LEARNING_RATE, weight_decay=WEIGHT_DECAY
+                )
+                scheduler = torch.optim.lr_scheduler.LambdaLR(optimizer, _warmup_cosine(steps))
+                real_cfg, syn_cfg = augment_config(REAL_AUGMENT), augment_config(SYN_AUGMENT)
+                aug_gen = torch.Generator().manual_seed(seed + 7919)
+                real_iter, syn_iter = _cycle(real_loader), _cycle(syn_loader)
+                losses: list[float] = []
+                for step in range(steps):
+                    model.train()
+                    loss = torch.zeros((), device=device)
+                    for batch, cfg, protocol in (
+                        (next(real_iter), real_cfg, "natural"),
+                        (next(syn_iter), syn_cfg, "tss"),
+                    ):
+                        inputs = protocol_inputs(batch, spec, protocol)  # type: ignore[arg-type]
+                        inputs, keypoints, _ = augment_batch(
+                            inputs, batch["keypoints_xy"], cfg, aug_gen, event_neutral=0.0
+                        )
+                        prediction = cast(torch.Tensor, forward(model, spec, inputs, device))
+                        loss = loss + heatmap_loss(prediction.float(), keypoints.to(device))
+                    if not torch.isfinite(loss):
+                        raise RuntimeError(f"{name}: non-finite loss")
+                    optimizer.zero_grad(set_to_none=True)
+                    loss.backward()
+                    optimizer.step()
+                    scheduler.step()
+                    losses.append(float(loss.detach()))
+                    if step % 100 == 0:
+                        print(
+                            f"{name} step {step}/{steps} loss {np.mean(losses[-100:]):.5f}",
+                            flush=True,
+                        )
+                record["trained"] = True
+                record["steps"] = steps
+                record["final_loss_mean_last100"] = float(np.mean(losses[-100:]))
+            record["elapsed_seconds"] = time.perf_counter() - started
+            torch.save({"model": model.state_dict(), "spec": spec.as_dict()}, out / "model.pt")
+            (out / "record.json").write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")
+            print(f"done {name} accepted={len(rows)} trained={record['trained']}", flush=True)
+
+
+@torch.no_grad()
+def _predict(
+    model: torch.nn.Module,
+    spec: ModelSpec,
+    cache: FreshCropCacheDataset,
+    rows: np.ndarray,
+    device: torch.device,
+) -> np.ndarray:
+    model.eval()
+    loader = DataLoader(Subset(cache, rows.tolist()), batch_size=32, shuffle=False, num_workers=2)
+    out: list[np.ndarray] = []
+    for batch in loader:
+        inputs = protocol_inputs(batch, spec, "natural")
+        heatmaps = cast(torch.Tensor, forward(model, spec, inputs, device))
+        out.append(decode_heatmap_argmax(heatmaps.float())[0].cpu().double().numpy())
+    return np.concatenate(out)
+
+
+def adabn() -> None:
+    device = torch.device("cuda")
+    for obj in OBJECTS:
+        cache = FreshCropCacheDataset(CACHE / f"real-{obj}")
+        for fold in FOLDS:
+            out = CKPT / f"ev-adabn-s249-{obj}-{fold}"
+            if (out / "model.pt").is_file():
+                continue
+            model, spec, init_ckpt = _student(obj, 249, device)
+            adapt, _ = fold_masks(cache.sequences, fold)
+            loader = DataLoader(
+                Subset(cache, np.flatnonzero(adapt).tolist()),
+                batch_size=32,
+                shuffle=False,
+                num_workers=2,
+            )
+            single = cast(Any, model)
+            batches = (
+                single.normalize(protocol_inputs(b, spec, "natural")["event"].to(device))
+                for b in loader
+            )
+            seen = adapt_batchnorm(model, batches)
+            out.mkdir(parents=True, exist_ok=True)
+            torch.save({"model": model.state_dict(), "spec": spec.as_dict()}, out / "model.pt")
+            (out / "record.json").write_text(
+                json.dumps({"frames_seen": seen, "init_checkpoint": str(init_ckpt)}, indent=2),
+                encoding="utf-8",
+            )
+            print(f"adabn {obj} {fold} frames={seen}", flush=True)
+
+
+def predict(arms: list[str]) -> None:
+    """Write outputs/selftrain/keypoints/<arm>-<obj>.npz in cache order (label-free)."""
+    device = torch.device("cuda")
+    (OUT / "keypoints").mkdir(parents=True, exist_ok=True)
+    for obj in OBJECTS:
+        cache = FreshCropCacheDataset(CACHE / f"real-{obj}")
+        for arm in arms:
+            target = OUT / "keypoints" / f"{arm}-{obj}.npz"
+            if target.is_file():
+                continue
+            joints = int(
+                np.load(Path(TEACHER.format(obj=obj)) / "frames_primary.npz")[
+                    "predicted_keypoints_xy"
+                ].shape[1]
+            )
+            keypoints = np.full((len(cache), joints, 2), np.nan)
+            for fold in FOLDS:
+                _, test = fold_masks(cache.sequences, fold)
+                rows = np.flatnonzero(test)
+                if arm.startswith("ev-ref"):
+                    seed = int(arm.rsplit("s", 1)[1])
+                    model, spec, _ = _student(obj, seed, device)
+                else:
+                    state = torch.load(
+                        CKPT / f"{arm}-{obj}-{fold}" / "model.pt",
+                        map_location=device,
+                        weights_only=True,
+                    )
+                    spec = ModelSpec(**state["spec"])
+                    model = build_model(spec, joints, pretrained=False).to(device)
+                    model.load_state_dict(state["model"])
+                keypoints[rows] = _predict(model, spec, cache, rows, device)
+            np.savez_compressed(
+                target,
+                sample_id=np.asarray(cache.sample_ids),
+                keypoints_xy=keypoints.astype(np.float32),
+            )
+            print(f"predicted {arm} {obj}", flush=True)
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    sub = parser.add_subparsers(dest="stage", required=True)
+    tr = sub.add_parser("train")
+    tr.add_argument("--arm", choices=sorted(ARM_MODES), required=True)
+    tr.add_argument("--seed", type=int, default=249)
+    sub.add_parser("adabn")
+    pr = sub.add_parser("predict")
+    pr.add_argument("--arms", nargs="+", required=True)
+    args = parser.parse_args()
+    if args.stage == "train":
+        train(args.arm, args.seed)
+    elif args.stage == "adabn":
+        adabn()
+    else:
+        predict(args.arms)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
