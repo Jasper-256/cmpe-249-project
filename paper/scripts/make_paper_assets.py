@@ -21,6 +21,16 @@ import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib.lines import Line2D
 
+# Match the paper's Times body text (shared with make_selftrain_assets.py).
+plt.rcParams.update(
+    {
+        "font.family": "serif",
+        "font.serif": ["STIXGeneral", "Times New Roman", "DejaVu Serif"],
+        "mathtext.fontset": "stix",
+        "pdf.fonttype": 42,
+    }
+)
+
 ROOT = Path(".")
 OUT = ROOT / "paper" / "generated"
 FIG = ROOT / "paper" / "figures"
@@ -85,9 +95,22 @@ def real_rows(base: Path, methods: list[str]) -> dict[str, dict]:
     """Exact frame-weighted pooling over the three per-object models."""
     rows = {}
     for m in methods:
-        acc = {"n": 0, "are": 0.0, "ate": 0.0, "r10": 0.0, "t10": 0.0, "j": 0.0,
-               "rs_are": 0.0, "rs_ate": 0.0, "rs_r10": 0.0, "rs_t10": 0.0, "rs_valid": 0.0,
-               "gate_c": 0.0, "gate_u": 0.0, "gate_n": 0}
+        acc = {
+            "n": 0,
+            "are": 0.0,
+            "ate": 0.0,
+            "r10": 0.0,
+            "t10": 0.0,
+            "j": 0.0,
+            "rs_are": 0.0,
+            "rs_ate": 0.0,
+            "rs_r10": 0.0,
+            "rs_t10": 0.0,
+            "rs_valid": 0.0,
+            "gate_c": 0.0,
+            "gate_u": 0.0,
+            "gate_n": 0,
+        }
         per = {}
         for obj in OBJECTS:
             p = base / f"{m}-{obj}" / "real_report.json"
@@ -102,8 +125,12 @@ def real_rows(base: Path, methods: list[str]) -> dict[str, dict]:
             acc["r10"] += n * a["success_rotation_below_10_deg"]
             acc["t10"] += n * a["success_translation_below_10_mm"]
             acc["j"] += n * a["success_joint_10_deg_10_mm"]
-            per[obj] = {"are": a["are_degrees_mean"], "median": a["are_degrees_median"],
-                        "joint": a["success_joint_10_deg_10_mm"], "n": n}
+            per[obj] = {
+                "are": a["are_degrees_mean"],
+                "median": a["are_degrees_median"],
+                "joint": a["success_joint_10_deg_10_mm"],
+                "n": n,
+            }
             if "primary_ransac" in rep:
                 o = rep["primary_ransac"]["analysis"]["overall_frames"]
                 acc["rs_are"] += n * o["are_degrees_mean"]
@@ -117,8 +144,21 @@ def real_rows(base: Path, methods: list[str]) -> dict[str, dict]:
                 acc["gate_u"] += n * rep["primary"]["gate_mean_unclipped_patches"]
                 acc["gate_n"] += n
         n = acc["n"]
-        row = {k: acc[k] / n for k in ("are", "ate", "r10", "t10", "j",
-                                        "rs_are", "rs_ate", "rs_r10", "rs_t10", "rs_valid")}
+        row = {
+            k: acc[k] / n
+            for k in (
+                "are",
+                "ate",
+                "r10",
+                "t10",
+                "j",
+                "rs_are",
+                "rs_ate",
+                "rs_r10",
+                "rs_t10",
+                "rs_valid",
+            )
+        }
         row["frames"] = n
         row["per"] = per
         if acc["gate_n"]:
@@ -141,10 +181,10 @@ def main() -> None:
     # ---------------- Table: round-2 synthetic + real (main results)
     lines = []
     best_real = min(real[m]["are"] for m in methods)
-    for lab, m, kind in R2:
+    for lab, m, _kind in R2:
         s, r = syn[m], real[m]
         cells = [
-            lab if kind != "clip" else lab,
+            lab,
             f1(s["clean"]["are_deg"]),
             f1(s["glare"]["are_deg"]),
             f1(r["are"]) if r["are"] > best_real else r"\textbf{" + f1(r["are"]) + "}",
@@ -166,11 +206,17 @@ def main() -> None:
     # macros for main results
     def key(m: str) -> str:
         return {
-            "s2r-u-rgb-tss": "Rgb", "s2r-u-event-activity": "Event", "s2r-f-mean-tss-activity": "Mean",
-            "s2r-f-content_gate-tss-activity": "Content", "s2r-f-content_clip_gate-tss-activity": "ContentClip",
-            "s2r-f-clip_gate-tss-activity": "Clip", "s2r-f-clip_gate_constant-tss-activity": "Const",
-            "s2r-f-attention-tss-activity": "Attn", "s2r-f-attention_clip-tss-activity": "AttnClip",
-            "s2r-u-rgb-natural": "RgbClean", "s2r-f-mean-natural-activity": "MeanClean",
+            "s2r-u-rgb-tss": "Rgb",
+            "s2r-u-event-activity": "Event",
+            "s2r-f-mean-tss-activity": "Mean",
+            "s2r-f-content_gate-tss-activity": "Content",
+            "s2r-f-content_clip_gate-tss-activity": "ContentClip",
+            "s2r-f-clip_gate-tss-activity": "Clip",
+            "s2r-f-clip_gate_constant-tss-activity": "Const",
+            "s2r-f-attention-tss-activity": "Attn",
+            "s2r-f-attention_clip-tss-activity": "AttnClip",
+            "s2r-u-rgb-natural": "RgbClean",
+            "s2r-f-mean-natural-activity": "MeanClean",
         }[m]
 
     for m in methods:
@@ -207,7 +253,9 @@ def main() -> None:
     macro("GateRealUnclipped", f"{g['gate_unclipped']:.2f}")
     syn_gates = []
     for obj in OBJECTS:
-        rep = load(ROOT / f"outputs/runs/sim2real-hrnet/s2r-f-clip_gate-tss-activity-{obj}/report.json")
+        rep = load(
+            ROOT / f"outputs/runs/sim2real-hrnet/s2r-f-clip_gate-tss-activity-{obj}/report.json"
+        )
         ev = rep["outcome"]["evaluations"]["validation_tss"]
         syn_gates.append((ev["frame_count"], ev["gate_mean_clipped_patches"]))
     n = sum(a for a, _ in syn_gates)
@@ -234,7 +282,8 @@ def main() -> None:
         rs = rs_index[(cand, base)]["overall"]["are_deg"]["mean_difference"]
         lab = f"{SHORT[cand]} vs.\\ {SHORT[base]}"
         lines.append(
-            f"{lab} & {sgn(o['mean_difference'])} [{num(o['ci95'][0])}, {num(o['ci95'][1])}] & {p} & "
+            f"{lab} & {sgn(o['mean_difference'])} "
+            f"[{num(o['ci95'][0])}, {num(o['ci95'][1])}] & {p} & "
             f"{sgn(1000 * ot['mean_difference'], 0)} & {sgn(h['mean_difference'])} & {sgn(rs)} \\\\"
         )
         if fam == "primary":
@@ -297,8 +346,14 @@ def main() -> None:
     macro("IvClipShuffle", sgn(d["clip_shuffle"]["delta_are_deg"]))
     macro("IvClipBypass", sgn(d["gate_bypass_0.5"]["delta_are_deg"]))
     macro("IvClipZeroAte", sgn(1000 * d["clip_zero"]["delta_ate_m"], 0))
-    macro("IvContentClipZero", sgn(iv["s2r-f-content_clip_gate-tss-activity"]["clip_zero"]["delta_are_deg"]))
-    macro("IvContentBypass", sgn(iv["s2r-f-content_gate-tss-activity"]["gate_bypass_0.5"]["delta_are_deg"]))
+    macro(
+        "IvContentClipZero",
+        sgn(iv["s2r-f-content_clip_gate-tss-activity"]["clip_zero"]["delta_are_deg"]),
+    )
+    macro(
+        "IvContentBypass",
+        sgn(iv["s2r-f-content_gate-tss-activity"]["gate_bypass_0.5"]["delta_are_deg"]),
+    )
     # sequence-mean real ARE (the unit of the comparisons) for the clipping gate
     macro("SeqClipAre", f1(ana["gaps"]["s2r-f-clip_gate-tss-activity"]["real_are_mean_deg"]))
     macro("SeqMeanAre", f1(ana["gaps"]["s2r-f-mean-tss-activity"]["real_are_mean_deg"]))
@@ -310,7 +365,8 @@ def main() -> None:
             continue
         r = real[m]
         lines.append(
-            f"{lab} & {f1(r['are'])} & {f1(r['rs_are'])} & {1000 * r['ate']:.0f} & {1000 * r['rs_ate']:.0f} & "
+            f"{lab} & {f1(r['are'])} & {f1(r['rs_are'])} & "
+            f"{1000 * r['ate']:.0f} & {1000 * r['rs_ate']:.0f} & "
             f"{100 * r['t10']:.1f} & {100 * r['rs_t10']:.1f} & {100 * r['rs_valid']:.1f} \\\\"
         )
     (OUT / "tab_ransac.tex").write_text("\n".join(lines) + "\n")
@@ -337,7 +393,9 @@ def main() -> None:
         e[0] += n
         e[1] += n * are
         e[2] += n * t10
-    full = {m: v for m, v in r1.items() if v[0] == frames and not m.startswith("g-")}  # learned models
+    full = {
+        m: v for m, v in r1.items() if v[0] == frames and not m.startswith("g-")
+    }  # learned models
     r1_are = [v[1] / v[0] for v in full.values()]
     r1_t10 = [v[2] / v[0] for v in full.values()]
     macro("ROneReports", str(len(glob.glob(str(REAL_V1 / "*" / "real_report.json")))))
@@ -349,7 +407,10 @@ def main() -> None:
     macro("ROneGeoAre", f1(r1["g-ransac-tss"][1] / r1["g-ransac-tss"][0]))
     macro("ROneGeoTransTen", f"{100 * r1['g-ransac-tss'][2] / r1['g-ransac-tss'][0]:.1f}")
     sc = load(ROOT / "outputs/geometric/solver_control.json")
-    macro("SolverGeoTss", f"{sc['g-ransac-tss (RGB+event keypoints) [tss val]']['ransac']['are_mean']:.2f}")
+    macro(
+        "SolverGeoTss",
+        f"{sc['g-ransac-tss (RGB+event keypoints) [tss val]']['ransac']['are_mean']:.2f}",
+    )
     macro("SolverMeanTss", f"{sc['f-mean-tss-activity [tss val]']['ransac']['are_mean']:.2f}")
     macro("SolverMeanTssEpnp", f"{sc['f-mean-tss-activity [tss val]']['epnp']['are_mean']:.2f}")
     macro("SolverRgbTss", f"{sc['u-rgb-tss [tss val]']['ransac']['are_mean']:.2f}")
@@ -400,9 +461,16 @@ def main() -> None:
         train_min = np.mean(per_run[m])
         fp = row["fusion_params"]
         fps = f"{fp:,}" if fp < 1e6 else f"{fp / 1e6:.2f}\\,M"
-        cells = [lab, f"{row['params'] / 1e6:.2f}", fps if row["model"] != "rgb_only" else "--",
-                 f"{row['gflops']:.1f}", f"{row['cpu']['median_ms']:.0f}", f"{row['mps']['median_ms']:.0f}",
-                 f"{train_min:.0f}", f1(real[m]["are"])]
+        cells = [
+            lab,
+            f"{row['params'] / 1e6:.2f}",
+            fps if row["model"] != "rgb_only" else "--",
+            f"{row['gflops']:.1f}",
+            f"{row['cpu']['median_ms']:.0f}",
+            f"{row['mps']['median_ms']:.0f}",
+            f"{train_min:.0f}",
+            f1(real[m]["are"]),
+        ]
         line = " & ".join(cells) + r" \\"
         if row["model"] == "clip_gate":
             line = r"\rowcolor{hl}" + line
@@ -446,7 +514,11 @@ def main() -> None:
                 cells.append(fmt.format(v))
         lines.append(" & ".join(cells) + r" \\")
     w = [cr[gname]["pooled"]["weak_object_frame_share"] for gname, _ in groups]
-    lines.append(r"Frames with weak object signal$^\dagger$ (\%) & " + " & ".join(f"{100 * x:.0f}" for x in w) + r" \\")
+    lines.append(
+        r"Frames with weak object signal$^\dagger$ (\%) & "
+        + " & ".join(f"{100 * x:.0f}" for x in w)
+        + r" \\"
+    )
     nf = ev["native_frames"]
     ssd, rsd = nf["synthetic_signed_deviation_share"], nf["real_signed_deviation_share"]
     lines.append(r"\midrule")
@@ -456,7 +528,8 @@ def main() -> None:
     )
     lines.append(
         r"Native frames: negative-polarity pixels (\%) & "
-        f"{100 * ssd['negative_le_minus_32']:.1f} & -- & {100 * rsd['negative_le_minus_32']:.1f} \\\\"
+        f"{100 * ssd['negative_le_minus_32']:.1f} & -- & "
+        f"{100 * rsd['negative_le_minus_32']:.1f} \\\\"
     )
     lines.append(
         r"Native frames: sub-threshold residue (\%) & "
@@ -493,14 +566,25 @@ def main() -> None:
         ("isolated_fraction", "isolated pixels (%)", False, 100.0),
         ("box_density", "active in box (%)", False, 100.0),
     ]
-    for ax, (k, title, logx, scale) in zip(axes, panel):
-        for i, (gname, glab) in enumerate(groups):
+    for ax, (k, title, logx, scale) in zip(axes, panel, strict=True):
+        for i, (gname, _glab) in enumerate(groups):
             q = cr[gname]["pooled"][k]
             y = len(groups) - 1 - i
             c = colors[gname]
-            ax.plot([q["p05"] * scale, q["p95"] * scale], [y, y], color=c, lw=1.2, solid_capstyle="butt")
-            ax.add_patch(plt.Rectangle((q["p25"] * scale, y - 0.28), (q["p75"] - q["p25"]) * scale, 0.56,
-                                       facecolor=c, edgecolor="white", lw=0.8, alpha=0.9))
+            ax.plot(
+                [q["p05"] * scale, q["p95"] * scale], [y, y], color=c, lw=1.2, solid_capstyle="butt"
+            )
+            ax.add_patch(
+                plt.Rectangle(
+                    (q["p25"] * scale, y - 0.28),
+                    (q["p75"] - q["p25"]) * scale,
+                    0.56,
+                    facecolor=c,
+                    edgecolor="white",
+                    lw=0.8,
+                    alpha=0.9,
+                )
+            )
             ax.plot([q["median"] * scale] * 2, [y - 0.28, y + 0.28], color="black", lw=1.4)
         ax.set_yticks(range(len(groups)))
         ax.set_yticklabels([g for _, g in groups][::-1] if ax is axes[0] else [])
@@ -527,10 +611,22 @@ def main() -> None:
     macro("SohoFlipShareMax", f"{100 * max(rel[s]['frac_error_gt_150'] for s in s4):.0f}")
     macro("SohoMedErrMin", f"{min(rel[s]['median_rotation_error_deg'] for s in s4):.0f}")
     macro("SohoMedErrMax", f"{max(rel[s]['median_rotation_error_deg'] for s in s4):.0f}")
-    macro("SohoAfterFlipMin", f"{min(rel[s]['median_error_after_half_turn_deg']['fitted_soho4'] for s in s4):.0f}")
-    macro("SohoAfterFlipMax", f"{max(rel[s]['median_error_after_half_turn_deg']['fitted_soho4'] for s in s4):.0f}")
-    macro("SohoGtBetterMin", f"{100 * min(img[s]['iou_rgb_frac_gt_better_than_pred'] for s in s4):.0f}")
-    macro("SohoGtBetterMax", f"{100 * max(img[s]['iou_rgb_frac_gt_better_than_pred'] for s in s4):.0f}")
+    macro(
+        "SohoAfterFlipMin",
+        f"{min(rel[s]['median_error_after_half_turn_deg']['fitted_soho4'] for s in s4):.0f}",
+    )
+    macro(
+        "SohoAfterFlipMax",
+        f"{max(rel[s]['median_error_after_half_turn_deg']['fitted_soho4'] for s in s4):.0f}",
+    )
+    macro(
+        "SohoGtBetterMin",
+        f"{100 * min(img[s]['iou_rgb_frac_gt_better_than_pred'] for s in s4):.0f}",
+    )
+    macro(
+        "SohoGtBetterMax",
+        f"{100 * max(img[s]['iou_rgb_frac_gt_better_than_pred'] for s in s4):.0f}",
+    )
     macro("SohoFlipIouMin", f"{min(sym[s]['flip_silhouette_iou_median'] for s in s4):.2f}")
     macro("SohoFlipIouMax", f"{max(sym[s]['flip_silhouette_iou_median'] for s in s4):.2f}")
     other = [s for s in sym if s not in s4]
@@ -541,12 +637,18 @@ def main() -> None:
     nfr = so["near_flip_rate_mean_over_runs"]["soho"]
     macro("SohoNearFlipRunsMin", f"{100 * min(nfr[s] for s in s4):.0f}")
     macro("SohoNearFlipRunsMax", f"{100 * max(nfr[s] for s in s4):.0f}")
-    others = [v for o in ("cassini", "satty") for v in so["near_flip_rate_mean_over_runs"][o].values()]
+    others = [
+        v for o in ("cassini", "satty") for v in so["near_flip_rate_mean_over_runs"][o].values()
+    ]
     macro("NearFlipOtherMax", f"{100 * max(others):.0f}")
     rsc = load(ROOT / "outputs/diagnostics/soho/symmetry_rescore.json")["runs"]
     macro("SohoRgbOrig", f1(rsc["s2r-u-rgb-tss-soho"]["original"]["are_mean_deg"]))
     macro("SohoRgbSym", f1(rsc["s2r-u-rgb-tss-soho"]["symmetric"]["are_mean_deg"]))
-    syms = [v["symmetric"]["are_mean_deg"] for k, v in rsc.items() if "event" not in k and "natural" not in k]
+    syms = [
+        v["symmetric"]["are_mean_deg"]
+        for k, v in rsc.items()
+        if "event" not in k and "natural" not in k
+    ]
     macro("SohoSymMin", f"{min(syms):.0f}")
     macro("SohoSymMax", f"{max(syms):.0f}")
 
@@ -556,9 +658,11 @@ def main() -> None:
     color = {"base": "#5f6670", "fusion": "#257de0", "clip": "#f47230", "clean": "#b9c0c8"}
     kind = {m: k for _, m, k in R2}
     label = {m: lab for lab, m, _ in R2}
-    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(7.0, 3.0), sharey=True, gridspec_kw={"width_ratios": [1, 1.55]})
+    fig, (ax1, ax2) = plt.subplots(
+        1, 2, figsize=(7.0, 3.0), sharey=True, gridspec_kw={"width_ratios": [1, 1.55]}
+    )
     ys = np.arange(len(order))[::-1]
-    for y, m in zip(ys, order):
+    for y, m in zip(ys, order, strict=True):
         c = color[kind[m]]
         v = syn[m]["glare"]["are_deg"]
         ax1.barh(y, v, height=0.62, color=c)
@@ -566,7 +670,7 @@ def main() -> None:
         r = real[m]
         ax2.barh(y, r["are"], height=0.62, color=c, alpha=0.28)
         ax2.plot([r["are"]] * 2, [y - 0.31, y + 0.31], color=c, lw=1.6)
-        for obj, mk in zip(OBJECTS, ("o", "s", "^")):
+        for obj, mk in zip(OBJECTS, ("o", "s", "^"), strict=True):
             ax2.plot(r["per"][obj]["are"], y, mk, ms=3.6, mfc=c, mec="white", mew=0.5)
     ax1.set_yticks(ys)
     ax1.set_yticklabels([label[m] for m in order], fontsize=7)
@@ -582,13 +686,38 @@ def main() -> None:
             ax.spines[s].set_visible(False)
         ax.grid(axis="x", color="#e8e8e8", lw=0.5)
         ax.set_axisbelow(True)
-    handles = [Line2D([], [], ls="", marker=mk, ms=4, mfc="#5f6670", mec="white", label=o.upper() if o == "soho" else o.capitalize())
-               for o, mk in zip(OBJECTS, ("o", "s", "^"))]
-    handles += [plt.Rectangle((0, 0), 1, 1, color=color[k], label=t) for k, t in
-                [("base", "single sensor"), ("fusion", "fusion, no clipping input"),
-                 ("clip", "fusion with clipping input"), ("clean", "trained without glare")]]
-    fig.legend(handles=handles, loc="upper center", ncol=7, fontsize=6.2, frameon=False,
-               bbox_to_anchor=(0.55, 1.01), handlelength=1.0, columnspacing=0.9)
+    handles = [
+        Line2D(
+            [],
+            [],
+            ls="",
+            marker=mk,
+            ms=4,
+            mfc="#5f6670",
+            mec="white",
+            label=o.upper() if o == "soho" else o.capitalize(),
+        )
+        for o, mk in zip(OBJECTS, ("o", "s", "^"), strict=True)
+    ]
+    handles += [
+        plt.Rectangle((0, 0), 1, 1, color=color[k], label=t)
+        for k, t in [
+            ("base", "single sensor"),
+            ("fusion", "fusion, no clipping input"),
+            ("clip", "fusion with clipping input"),
+            ("clean", "trained without glare"),
+        ]
+    ]
+    fig.legend(
+        handles=handles,
+        loc="upper center",
+        ncol=7,
+        fontsize=6.2,
+        frameon=False,
+        bbox_to_anchor=(0.55, 1.01),
+        handlelength=1.0,
+        columnspacing=0.9,
+    )
     fig.tight_layout(rect=(0, 0, 1, 0.93), w_pad=0.6)
     fig.savefig(FIG / "reversal.pdf")
     plt.close(fig)

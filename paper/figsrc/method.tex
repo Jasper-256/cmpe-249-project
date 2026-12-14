@@ -1,0 +1,81 @@
+% Fig. 4 of the paper (Part II method). Compile: tectonic figsrc/method.tex,
+% then copy method.pdf to figures/method.pdf (see paper/README.md).
+\documentclass[border=3pt]{standalone}
+\usepackage[T1]{fontenc}
+\usepackage{amsmath,amssymb}
+\usepackage{mathptmx}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta,fit,calc,backgrounds}
+\definecolor{clipc}{HTML}{F47230}
+\definecolor{fusc}{HTML}{257DE0}
+\definecolor{memc}{HTML}{1B9E77}
+\definecolor{inkc}{HTML}{3B4148}
+\begin{document}
+\begin{tikzpicture}[
+  font=\footnotesize,
+  box/.style={draw=inkc, rounded corners=3pt, align=center, minimum height=1.15cm,
+              text width=2.55cm, inner sep=3pt, fill=white, line width=0.5pt},
+  sub/.style={font=\scriptsize, text=inkc!85},
+  arr/.style={-{Latex[length=2mm]}, line width=0.6pt, draw=inkc},
+  stepn/.style={circle, draw=clipc!80!black, fill=white, text=clipc!80!black,
+               font=\scriptsize\bfseries, inner sep=0.8pt, minimum size=11pt},
+  lane/.style={rounded corners=6pt, inner sep=7pt, line width=0.45pt},
+  node distance=0.75cm]
+% ---------------- teacher lane (top)
+\node[box] (rgbin) {\textbf{Real RGB frame}\\[-1pt]{\scriptsize unlabeled}};
+\node[box, right=of rgbin] (teach) {\textbf{RGB keypoint net}\\[-1pt]{\scriptsize synthetic-trained, frozen}};
+\node[box, right=of teach, draw=clipc, fill=clipc!9] (mask)
+      {\textbf{Saturation mask}\\[-1pt]{\scriptsize drop $\hat u_j$ whose cell}\\[-2pt]{\scriptsize is $>$50\% clipped}};
+\node[box, right=of mask] (ransac)
+      {\textbf{RANSAC-EPnP}\\[-1pt]{\scriptsize 4\,px; $\ge$6 inliers and}\\[-2pt]{\scriptsize $\ge$60\% of kept keypoints}};
+\node[box, right=of ransac] (proj)
+      {\textbf{Complete labels}\\[-1pt]{\scriptsize $\tilde u_j=\pi\big(K(RX_j+t)\big)$}\\[-2pt]{\scriptsize for all $J$ landmarks}};
+\foreach \n/\k in {teach/1, mask/2, ransac/3, proj/4}
+  \node[stepn] at (\n.north east) {\k};
+% ---------------- student lane (bottom)
+\node[box, below=1.9cm of rgbin] (evin) {\textbf{Aligned real events}\\[-1pt]{\scriptsize same beam splitter}};
+\node[box, right=of evin, draw=memc, fill=memc!9] (mem)
+      {\textbf{Event memory}\\[-1pt]{\scriptsize now\,$\cdot$\,0--0.5\,s\,$\cdot$\,0.5--3\,s}\\[-2pt]{\scriptsize warped to current crop}};
+\node[box, right=of mem, draw=fusc, fill=fusc!8] (student)
+      {\textbf{Event student}\\[-1pt]{\scriptsize HRNet + heatmap decoder}\\[-2pt]{\scriptsize from synthetic weights}};
+\node[box, right=of student] (heat) {\textbf{Heatmaps}\\[-1pt]{\scriptsize $J\times64\times64$}};
+\node[draw=inkc, circle, line width=0.6pt, font=\scriptsize\bfseries, minimum size=1.0cm,
+      align=center, fill=white] (loss) at (proj |- heat) {MSE};
+\node[box, below=0.65cm of student, minimum height=0.85cm, fill=inkc!4, text width=3.0cm] (syn)
+      {\textbf{Synthetic anchor}\\[-1pt]{\scriptsize 16 labelled frames per step}};
+% ---------------- arrows: teacher
+\draw[arr] (rgbin) -- (teach);
+\draw[arr] (teach) -- node[above, sub] {$\hat u_j$} (mask);
+\draw[arr] (mask) -- node[above, sub] {kept} (ransac);
+\draw[arr] (ransac) -- node[above, sub] {$R,t$} (proj);
+\draw[arr] (proj) -- node[right, sub, align=left] {pseudo-\\heatmaps} (loss);
+\coordinate (cliptop) at ($(rgbin.north)+(0,0.5)$);
+\draw[arr, draw=clipc, densely dashed] (rgbin.north) -- (cliptop) -| (mask.north);
+\node[sub, text=clipc!85!black, fill=clipc!3, inner sep=1pt] at ($(cliptop)!0.5!(cliptop -| mask.north)$)
+      {clipping map from RGB pixels $\ge254$};
+% ---------------- arrows: student
+\draw[arr] (evin) -- (mem);
+\draw[arr] (mem) -- (student);
+\draw[arr] (student) -- (heat);
+\draw[arr] (heat) -- (loss);
+\draw[arr, draw=inkc!70] (syn.east) -| (loss.south);
+\node[sub, anchor=south] at ($(syn.east)!0.42!(syn.east -| loss.south)$) {labelled synthetic loss};
+\draw[arr, draw=fusc, densely dashed] (heat.north) -- node[pos=0.5, right, sub, text=fusc!85!black, align=left]
+      {round 2: student keypoints\\join the RANSAC step} (ransac.south);
+\draw[inkc!55, line width=0.5pt, double, double distance=1.3pt] (rgbin.south) --
+      node[right, sub, align=left] {pixel-\\aligned} (evin.north);
+% ---------------- lanes
+\begin{scope}[on background layer]
+\node[lane, fill=clipc!3, draw=clipc!40, fit=(rgbin)(teach)(mask)(ransac)(proj)(cliptop),
+      label={[font=\scriptsize\bfseries, text=clipc!75!black, anchor=north east, yshift=-1pt]north east:Cross-modal teacher (no labels)}] (tl) {};
+\node[lane, fill=fusc!3, draw=fusc!40, fit=(evin)(mem)(student)(heat)(loss)(syn)(proj.east |- syn.south),
+      label={[font=\scriptsize\bfseries, text=fusc!75!black, anchor=south east, yshift=1pt]south east:Event student (trained)}] (sl) {};
+\end{scope}
+% ---------------- folds note (inside the student lane, bottom right)
+\node[draw=inkc!45, rounded corners=2pt, sub, align=left, text width=4.6cm, fill=white,
+      anchor=south west] at ($(sl.south west)+(0.18,0.18)$)
+      {\textbf{Folds.} Adapt on trajectories 1--2 and test on 3--4, and vice versa.
+       Test trajectories are never seen in adaptation.};
+\end{tikzpicture}
+\end{document}

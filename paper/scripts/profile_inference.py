@@ -99,7 +99,10 @@ def main() -> None:
     OUT.write_text(
         json.dumps(
             {
-                "note": "random weights; batch 1; 256x256 RGB and event crops, 16x16 clipping grid; J=18",
+                "note": (
+                    "random weights; batch 1; 256x256 RGB and event crops, "
+                    "16x16 clipping grid; J=18"
+                ),
                 "torch": torch.__version__,
                 "machine": platform.platform(),
                 "processor": platform.processor(),

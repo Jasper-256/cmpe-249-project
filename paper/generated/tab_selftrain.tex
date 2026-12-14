@@ -1,0 +1,17 @@
+RGB only (teacher) & 17.6 & 26.8 & 17.3 & 31.6 & 71 & 202 & -- \\
+\midrule \multicolumn{8}{@{}l}{\emph{Event only}} \\
+Synthetic-trained & 98.0 & 106.7 & 115.2 & 105.7 & 11 & 699 & 98.2\,$\pm$\,0.2 \\
++ AdaBN & 94.3 & 96.3 & 113.6 & 104.5 & 6 & 426 & -- \\
++ DANN & 92.3 & 101.4 & 112.1 & 100.6 & 12 & 609 & -- \\
+\cmidrule(l){1-8}
+Self-training, no mask & 71.3 & 73.3 & 109.9 & 78.3 & 22 & 511 & -- \\
+Self-training, random mask & 69.2 & 72.3 & 107.4 & 75.8 & 22 & 462 & -- \\
+Self-training, saturation mask & 69.6 & 71.3 & 108.4 & 76.2 & 23 & 449 & 67.7\,$\pm$\,2.6 \\
+\rowcolor{memc!12}Self-training + event memory & \textbf{59.1} & \textbf{69.9} & \textbf{70.0} & \textbf{66.0} & 22 & 217 & -- \\
+Self-training, second round & 70.4 & 73.0 & 109.4 & 77.0 & 23 & 458 & -- \\
+\rowcolor{memc!12}Self-training + memory + second round & 61.0 & 72.0 & 74.9 & 66.5 & 21 & 215 & 59.7\,$\pm$\,3.8 \\
+\midrule \multicolumn{8}{@{}l}{\emph{RGB + event, fused at test time}} \\
+Clip-gated keypoints, self-trained & 21.3 & 34.6 & 19.7 & 34.1 & 67 & 205 & -- \\
+RANSAC union, self-trained & 22.7 & 29.5 & 27.0 & 32.6 & 69 & 175 & -- \\
+Clip-gated keypoints, memory + round 2 & 22.1 & 36.2 & 19.1 & 34.9 & 66 & 200 & -- \\
+RANSAC union, memory + round 2 & 22.4 & 30.5 & 24.9 & 31.6 & 69 & 161 & -- \\

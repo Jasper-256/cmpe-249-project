@@ -1,50 +1,112 @@
-# Saturation-Gated Attention Fusion for Event–RGB Spacecraft Pose Estimation Under Harsh Lighting
+# When Trust Is Not Enough: Repairing the Event Branch for Sim-to-Real Event–RGB Spacecraft Pose Estimation
 
 Semester project for **CMPE 249: Intelligent Autonomous Systems**, Fall 2026, San José State University.
 
-**Repository:** [Jasper-256/cmpe-249-project](https://github.com/Jasper-256/cmpe-249-project)
+- **Final report:** [`paper/main.pdf`](paper/main.pdf), IEEE conference format. Every number traces to a committed file; see [`paper/README.md`](paper/README.md).
+- **Video demo:** *(link to be added)*
+- **Team:** Advait Shinde, Jasper Morgal
 
-## Team members
+## What this project found
 
-- Advait Shinde
-- Jasper Morgal
+Event cameras keep seeing edges where sunlight saturates an RGB camera. We asked
+whether telling a learned event–RGB fusion network *where* the RGB image is
+clipped helps it trust the right sensor on real data (FRESH dataset, trained on
+synthetic data only).
 
-## Abstract
+1. **Part I: no.** In a controlled, pre-registered matrix of seven fusion rules, a
+   clipping-aware gate is worse than a parameter-matched control. The synthetic
+   ranking of fusion rules reverses on real sequences, and RGB alone beats every
+   fusion rule. Label-free statistics trace the failure to the simulated event
+   branch, which is near chance on real data.
+2. **Part II: repair the sensor, not the rule.** A frozen RGB model labels
+   unlabeled real frames through the pixel-aligned beam splitter. Keypoints in
+   clipped cells are dropped, RANSAC-PnP checks each frame, and the accepted pose
+   is projected into complete pseudo-labels for the event branch. An event memory
+   of the last 3 s handles low motion.
+   - Event-only rotation error falls from 98° to 59°, 23–25° better than AdaBN and DANN.
+   - Low-motion error falls from 108° to 70°.
+   - Event translation error reaches RGB's level (217 vs 202 mm).
+   - Fused rotation still trails RGB alone.
 
-Vision-based relative pose estimation supports autonomous spacecraft rendezvous, docking, and on-orbit servicing. Harsh lighting can saturate RGB images and obscure the structure needed to estimate a target's position and orientation. This project investigates whether aligned event-camera data and a compact saturation-gated attention mechanism can improve six-degree-of-freedom spacecraft pose estimation under these conditions.
+## Repository layout
 
-The proposed model combines RGB and event-camera patch representations using a gate that adjusts each modality's contribution according to local RGB saturation. We hypothesize that this physically grounded constraint can reduce overfitting to synthetic training data while retaining the flexibility of attention-based fusion. Using the FRESH dataset, we will train on synthetic data and evaluate on real harsh-lighting sequences. Comparisons will include RGB-only, event-only, fully learned attention, classical RANSAC fusion, and a parameter-matched control. Evaluation will measure rotation and translation errors, the synthetic-to-real generalization gap, and the gate's behavior. The goal is to test whether constrained attention improves generalization and to characterize accuracy, interpretability, and compute trade-offs, including if the hypothesis is not supported.
+| Path | Contents |
+| --- | --- |
+| `src/saga_pose/` | Library: FRESH data contract and caches (`data/`), models and fusion rules (`models/`), training (`training/`, including `crossmodal.py` for self-training), evaluation and pose solvers (`evaluation/`) |
+| `scripts/` | Command-line entry points for caching, training, freezing, real evaluation, self-training and analysis |
+| `configs/experiments/` | Experiment matrices and the pre-registered comparison files for each real look |
+| `docs/` | Proposal, roadmap, literature survey, research log, and the pre-registrations for real looks 3–5 |
+| `outputs/` | Lightweight, committed results: per-run reports, real-test summaries (`real/`, `real-v2` … `real-v5`), self-training records and predictions (`selftrain/`), diagnostics |
+| `paper/` | LaTeX source, generated tables and macros, vector figures, and the scripts that build them |
+| `tests/` | Unit tests (data contract, geometry, fusion modules, self-training, event memory) |
 
-## Selected track
+Raw data, caches and checkpoints are kept out of Git (`data/`, `checkpoints/`).
 
-**Multimodal Perception and Sensor Fusion for Autonomous Systems**
+## Setup
 
-## Proposed Architecture Diagram
-![Project Diagram](docs/assets/proposal-architecture.png)
+Python 3.12 with [`uv`](https://docs.astral.sh/uv/) and a locked CUDA-enabled PyTorch stack:
 
-
-## Project proposal
-
-See the [project proposal](docs/project-proposal.md) for the problem formulation, architecture, success criteria, datasets, and available hardware.
-
-## Research roadmap
-
-The [research and experimentation roadmap](docs/research-roadmap.md) defines the
-frozen-test protocol, model controls, statistical analysis, schedule, and
-go/no-go criteria. Material web-verified decisions and their evidence are tracked
-in the [research log](docs/research-log.md); machine-readable results live under
-`outputs/`. The day-to-day execution plan is maintained locally by the team.
-
-## Development environment
-
-The project uses Python 3.12 and `uv` with a locked CUDA-enabled PyTorch stack:
-
-```powershell
+```bash
 uv sync --all-groups --all-extras
 uv run python scripts/verify_environment.py
-uv run ruff check .
-uv run pytest
 ```
 
-Raw datasets, external baseline checkouts, checkpoints, and experiment outputs
-must remain outside version control.
+Download FRESH ([Zenodo record 15861758](https://zenodo.org/records/15861758)) and
+build the crop caches:
+
+```bash
+uv run python scripts/download_fresh.py      # into data/fresh/raw (read zero-copy from the archives)
+uv run python scripts/prepare_fresh.py
+uv run python scripts/build_crop_cache.py
+```
+
+## Reproducing the results
+
+**Part I (synthetic training, frozen real evaluation).**
+
+```bash
+uv run python scripts/run_matrix.py configs/experiments/sim2real_v1.yaml       # train the fusion matrix
+bash scripts/run_real_v2.sh       # freeze (SHA-256 manifest), evaluate each checkpoint once, run comparisons
+```
+
+`scripts/train.py` trains a single configuration. `scripts/evaluate_real.py`
+refuses unfrozen or changed checkpoints. `scripts/analyze_real.py` runs the
+paired bootstrap with Holm correction.
+
+**Part II (cross-modal self-training and event memory).** Each driver trains
+every arm on cross-trajectory folds, predicts on the held-out trajectories, then
+scores once with `scripts/score_real_v4.py`. The scorer refuses to run unless
+the pre-registration is committed, and refuses to overwrite an existing summary.
+
+Look 5 first needs the event-memory cache (1.5 GB), built once per object:
+
+```bash
+uv run python -c "from pathlib import Path; import torch; from saga_pose.data.cache import FreshCropCacheDataset as C; from saga_pose.data.temporal import precompute; [precompute(C(Path(f'data/fresh/cache/crop-v2/real-{o}')), 'frames', Path(f'data/fresh/cache/temporal-v1/real-{o}'), torch.device('cuda')) for o in ('cassini','satty','soho')]"
+```
+
+```bash
+uv run python scripts/selftrain_events.py train --arm st-sat --seed 249   # one arm
+bash scripts/run_real_v4.sh && bash scripts/run_real_v4_dann.sh            # look 4
+bash scripts/run_real_v5.sh                                                # look 5 (event memory)
+```
+
+**Inference** on a cached real sequence is the `predict` stage of
+`selftrain_events.py` (event branch) or `evaluate_real.py` (fusion models). Both
+write keypoints and poses per frame.
+
+**Paper.** See [`paper/README.md`](paper/README.md) for the table- and
+figure-to-file map and the rebuild commands.
+
+## Checks
+
+```bash
+uv run ruff check . && uv run ruff format --check . && uv run mypy src && uv run pytest
+```
+
+## Background documents
+
+[Project proposal](docs/project-proposal.md) ·
+[research roadmap](docs/research-roadmap.md) ·
+[literature survey](docs/literature-survey.md) ·
+[research log](docs/research-log.md) ·
+[original proposal diagram](docs/assets/proposal-architecture.png)
