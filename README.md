@@ -4,7 +4,7 @@ Semester project for **CMPE 249: Intelligent Autonomous Systems**, Fall 2026, Sa
 
 - **Final report:** [`paper/main.pdf`](paper/main.pdf), IEEE conference format. Every number traces to a committed file; see [`paper/README.md`](paper/README.md).
 - **AI peer review:** [`docs/reviews/ai-peer-review.pdf`](docs/reviews/ai-peer-review.pdf). It contains a journal-style review of an earlier draft and our response; the revision applied its fixes.
-- **Video demo:** *(link to be added)*
+- **Video demo:** https://www.youtube.com/watch?v=jI_4L8scBVE
 - **Team:** Advait Shinde, Jasper Morgal
 
 ## What this project found
