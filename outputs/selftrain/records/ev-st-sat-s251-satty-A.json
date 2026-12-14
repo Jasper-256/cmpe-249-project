@@ -1,0 +1,46 @@
+{
+  "name": "ev-st-sat-s251-satty-A",
+  "arm": "st-sat",
+  "mode": "saturation",
+  "seed": 251,
+  "object": "satty",
+  "fold": "A",
+  "pseudo": {
+    "frames": 1273.0,
+    "accepted": 1043.0,
+    "accepted_fraction": 0.819324430479183,
+    "discarded_keypoint_fraction": 0.1639172558261325,
+    "saturation_rate": 0.1639172558261325
+  },
+  "accepted_adapt_frames": 1043,
+  "init_checkpoint": "checkpoints\\events-v1\\ev-noise-s251-satty\\best.pt",
+  "init_checkpoint_sha256": "d39295739dc18e58fdaa5b6e26c142b0c0cdf2320128267d1f66d3f289e19fed",
+  "git_commit": "c418f3d81368433152ae97b8dd9323ea48e5d938",
+  "spec": {
+    "modality": "event",
+    "backbone": "hrnet_w18_small_v2.ms_in1k",
+    "fusion": null,
+    "event_representation": "activity",
+    "decoder_channels": 64,
+    "clip_slope_init": 5.0
+  },
+  "settings": {
+    "epochs": 6,
+    "lr": 0.0002,
+    "weight_decay": 0.0001,
+    "batch": 16,
+    "warmup": 50,
+    "real_augment": "sim2real-v1",
+    "syn_augment": "sim2real-v1-native-noise",
+    "pseudo_config": {
+      "clip_threshold": 0.5,
+      "ransac_threshold_px": 4.0,
+      "min_inlier_fraction": 0.6,
+      "random_seed": 249
+    }
+  },
+  "trained": true,
+  "steps": 390,
+  "final_loss_mean_last100": 0.0010045592981623485,
+  "elapsed_seconds": 388.1938945999718
+}

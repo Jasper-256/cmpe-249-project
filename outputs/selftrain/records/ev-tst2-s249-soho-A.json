@@ -1,0 +1,48 @@
+{
+  "name": "ev-tst2-s249-soho-A",
+  "arm": "tst2",
+  "mode": "saturation",
+  "temporal": true,
+  "round2_source": "ev-tst1-s249",
+  "seed": 249,
+  "object": "soho",
+  "fold": "A",
+  "pseudo": {
+    "frames": 1595.0,
+    "accepted": 1236.0,
+    "accepted_fraction": 0.7749216300940439,
+    "discarded_keypoint_fraction": 0.29088497709187366,
+    "saturation_rate": 0.29088497709187366
+  },
+  "accepted_adapt_frames": 1236,
+  "init_checkpoint": "checkpoints\\events-v1\\ev-noise-s249-soho\\best.pt",
+  "init_checkpoint_sha256": "ce1ae9ebee7e1505cbc5fe42bdf137ec817f745e947681f68c1bc2fbbe15c4b6",
+  "git_commit": "969b6b6d45e1d2790061cfc091412da174dba56e",
+  "spec": {
+    "modality": "event",
+    "backbone": "hrnet_w18_small_v2.ms_in1k",
+    "fusion": null,
+    "event_representation": "temporal",
+    "decoder_channels": 64,
+    "clip_slope_init": 5.0
+  },
+  "settings": {
+    "epochs": 6,
+    "lr": 0.0002,
+    "weight_decay": 0.0001,
+    "batch": 16,
+    "warmup": 50,
+    "real_augment": "sim2real-v1",
+    "syn_augment": "sim2real-v1-native-noise",
+    "pseudo_config": {
+      "clip_threshold": 0.5,
+      "ransac_threshold_px": 4.0,
+      "min_inlier_fraction": 0.6,
+      "random_seed": 249
+    }
+  },
+  "trained": true,
+  "steps": 462,
+  "final_loss_mean_last100": 0.0008520930330269039,
+  "elapsed_seconds": 670.3298557999951
+}

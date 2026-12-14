@@ -1,0 +1,222 @@
+{
+  "condition": "primary_ransac",
+  "rule": "An arm improves real event-only rotation accuracy if its ARE difference is\nnegative for all three seeds and Holm-significant (p < 0.05) for at least two.\nIt is worse if the same holds with the sign reversed. Otherwise: inconclusive.",
+  "analysis_provenance": {
+    "freeze_manifest_sha256": "c86e5bb471451753452fbbfb38d61c4caa13ab8f99413ceb258af695e9038d05",
+    "comparisons_sha256": "dddf473d6582a11223ce95c1f4b65005583a6b815b8424d187554321be89538d"
+  },
+  "arms": {
+    "support": {
+      "seeds": [
+        {
+          "seed": 249,
+          "delta_are_deg": -7.016408872535248,
+          "ci95_are_deg": [
+            -12.66969572282187,
+            -1.8491230136341732
+          ],
+          "p_holm_are": 0.020999999999999686,
+          "delta_ate_m": 0.16626193967068936,
+          "ci95_ate_m": [
+            -0.015179611438115383,
+            0.3365908274559084
+          ],
+          "p_holm_ate": 0.4404
+        },
+        {
+          "seed": 250,
+          "delta_are_deg": -6.412264283179383,
+          "ci95_are_deg": [
+            -11.682295577809555,
+            -1.624701720719584
+          ],
+          "p_holm_are": 0.020999999999999686,
+          "delta_ate_m": -0.08939287432758498,
+          "ci95_ate_m": [
+            -0.2859963550940859,
+            0.0970173604312267
+          ],
+          "p_holm_ate": 1.0
+        },
+        {
+          "seed": 251,
+          "delta_are_deg": -9.494644944888625,
+          "ci95_are_deg": [
+            -13.484902659463495,
+            -5.545071340250966
+          ],
+          "p_holm_are": 0.0,
+          "delta_ate_m": 0.3505236248432617,
+          "ci95_ate_m": [
+            0.06594768497896522,
+            0.627390045084823
+          ],
+          "p_holm_ate": 0.1232
+        }
+      ],
+      "verdict_are": "improves"
+    },
+    "noise": {
+      "seeds": [
+        {
+          "seed": 249,
+          "delta_are_deg": -18.332938782373635,
+          "ci95_are_deg": [
+            -30.501841195208694,
+            -6.610298317297688
+          ],
+          "p_holm_are": 0.014999999999999458,
+          "delta_ate_m": -0.3072566817438942,
+          "ci95_ate_m": [
+            -0.4652646183165392,
+            -0.16310009041858115
+          ],
+          "p_holm_ate": 0.0
+        },
+        {
+          "seed": 250,
+          "delta_are_deg": -10.280073460055682,
+          "ci95_are_deg": [
+            -21.20657200368538,
+            0.08744896806731198
+          ],
+          "p_holm_are": 0.05279999999999996,
+          "delta_ate_m": -0.2894309682853156,
+          "ci95_ate_m": [
+            -0.5106266270258116,
+            -0.08399990922221126
+          ],
+          "p_holm_ate": 0.030400000000000205
+        },
+        {
+          "seed": 251,
+          "delta_are_deg": -16.799139618773317,
+          "ci95_are_deg": [
+            -29.145192385359945,
+            -4.999879125236055
+          ],
+          "p_holm_are": 0.020800000000000374,
+          "delta_ate_m": -0.09306417950168851,
+          "ci95_ate_m": [
+            -0.25723998599103215,
+            0.08202628448654219
+          ],
+          "p_holm_ate": 1.0
+        }
+      ],
+      "verdict_are": "improves"
+    },
+    "drop": {
+      "seeds": [
+        {
+          "seed": 249,
+          "delta_are_deg": 10.632385813619551,
+          "ci95_are_deg": [
+            4.35460224304845,
+            18.720062634273408
+          ],
+          "p_holm_are": 0.0,
+          "delta_ate_m": 0.07266825319396765,
+          "ci95_ate_m": [
+            -0.10706844561854247,
+            0.27088765186211494
+          ],
+          "p_holm_ate": 1.0
+        },
+        {
+          "seed": 250,
+          "delta_are_deg": 12.376341777832854,
+          "ci95_are_deg": [
+            5.336183479085846,
+            20.5957050059073
+          ],
+          "p_holm_are": 0.0,
+          "delta_ate_m": 0.0637386883931506,
+          "ci95_ate_m": [
+            -0.05824587712919458,
+            0.18472397360171822
+          ],
+          "p_holm_ate": 1.0
+        },
+        {
+          "seed": 251,
+          "delta_are_deg": 9.179986959321647,
+          "ci95_are_deg": [
+            3.702883194959021,
+            15.85544111247927
+          ],
+          "p_holm_are": 0.0,
+          "delta_ate_m": 0.25346846484664715,
+          "ci95_ate_m": [
+            -0.04122333606122006,
+            0.6022987723554682
+          ],
+          "p_holm_ate": 0.5269999999999999
+        }
+      ],
+      "verdict_are": "worse"
+    }
+  },
+  "runs": {
+    "s2r-u-event-activity": {
+      "frames": 7894.0,
+      "are_deg_frame_mean": 122.65201072686692,
+      "rot10_pct": 7.20800608056752
+    },
+    "ev-a0-activity-s250": {
+      "frames": 7894.0,
+      "are_deg_frame_mean": 116.56124305608654,
+      "rot10_pct": 9.285533316442868
+    },
+    "ev-a0-activity-s251": {
+      "frames": 7894.0,
+      "are_deg_frame_mean": 121.05584290539862,
+      "rot10_pct": 8.031416265518114
+    },
+    "ev-support-s249": {
+      "frames": 7894.0,
+      "are_deg_frame_mean": 116.38437371415918,
+      "rot10_pct": 8.373448188497592
+    },
+    "ev-support-s250": {
+      "frames": 7894.0,
+      "are_deg_frame_mean": 110.8495587606749,
+      "rot10_pct": 9.918925766404865
+    },
+    "ev-support-s251": {
+      "frames": 7894.0,
+      "are_deg_frame_mean": 111.99031769072982,
+      "rot10_pct": 11.553078287306816
+    },
+    "ev-noise-s249": {
+      "frames": 7894.0,
+      "are_deg_frame_mean": 105.75059372233267,
+      "rot10_pct": 11.097035723334178
+    },
+    "ev-noise-s250": {
+      "frames": 7894.0,
+      "are_deg_frame_mean": 107.69862336456339,
+      "rot10_pct": 10.349632632379022
+    },
+    "ev-noise-s251": {
+      "frames": 7894.0,
+      "are_deg_frame_mean": 106.28300579496417,
+      "rot10_pct": 11.578413985305295
+    },
+    "ev-drop-s249": {
+      "frames": 7894.0,
+      "are_deg_frame_mean": 133.37221284346003,
+      "rot10_pct": 1.6721560678996705
+    },
+    "ev-drop-s250": {
+      "frames": 7894.0,
+      "are_deg_frame_mean": 128.7587961411042,
+      "rot10_pct": 3.876361793767418
+    },
+    "ev-drop-s251": {
+      "frames": 7894.0,
+      "are_deg_frame_mean": 130.21554006737617,
+      "rot10_pct": 2.634912591841905
+    }
+  }
+}

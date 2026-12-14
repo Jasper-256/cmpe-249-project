@@ -912,3 +912,16 @@ right, their synthetic error must rise sharply under roll.
 | [Wang et al. 2212.12103](https://arxiv.org/html/2212.12103); [Pérez-Villar et al. 2212.13415](https://arxiv.org/html/2212.13415) | SPEC2021 winners: PnP-filtered pseudo-labels reprojected into complete heatmaps, iterative. | Geometric pseudo-label completion is standard; our step follows it. |
 | [2611.09717](https://arxiv.org/html/2611.09717) | Event spacecraft pose sim-to-real on SPADES with CycleGAN, test-time BN and DANN; no RGB teacher. | Must-have baselines: AdaBN (included), DANN (next). |
 | [SMAE, CVPR 2023](https://openaccess.thecvf.com/content/CVPR2023/html/Yan_SMAE_Few-Shot_Learning_for_HDR_Deghosting_With_Saturation-Aware_Masked_Autoencoders_CVPR_2023_paper.html) | Saturation-aware masking in frame-only HDR. | No prior use of an RGB saturation map as a cross-modal supervision trust mask found (search not exhaustive). |
+
+## 2026-12-14 — Real-v4 and real-v5 outcomes (own results, scored once each)
+
+Source: `outputs/real-v4/summary.json` (pre-registration commit 34ab039,
+amendment c418f3d) and `outputs/real-v5/summary.json` (commit 969b6b6). Pooled
+rotation error over the 24 real sequences, RANSAC-EPnP at 4 px, SOHO scored with
+the fitted half-turn symmetry; paired per-sequence bootstrap, Holm within each
+primary family.
+
+| Look | Finding | Decision affected |
+| --- | --- | --- |
+| real-v4 | Cross-modal self-training of the event branch: 98.0 -> 69.6 deg (H1 -29.8, replicated at seeds 250/251); beats AdaBN (-25.1) and DANN (-23.6). Saturation mask beats no mask (-1.7) but ties a matched random mask (+0.1). Fusion still worse than RGB (+3.8 all, +6.9 harsh). | The trust mask is not the active ingredient; real-domain supervision is. Low-motion frames (~108 deg) motivate event memory. |
+| real-v5 | Event memory: low-motion 108.4 -> 70.0 deg (M1 -38.7), all frames -10.6 (M2). Round-2 single frame: +1.0 n.s. (M3). Memory + round 2 vs real-v4 student: -8.7 (M4), all three seeds negative. Fusion vs RGB: +9.2 harsh (M5), +4.6 all (M6). Event translation 44.9 -> 21.7 cm (RGB 20.2 cm). | Stop real looks; write up. Translation fusion is a hypothesis for a second dataset, not a claim. |
