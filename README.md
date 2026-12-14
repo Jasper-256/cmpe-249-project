@@ -1,8 +1,9 @@
-# When Trust Is Not Enough: Repairing the Event Branch for Sim-to-Real Event–RGB Spacecraft Pose Estimation
+# When Trust Is Not Enough: The Event Branch Limits Sim-to-Real Event–RGB Spacecraft Pose Estimation
 
 Semester project for **CMPE 249: Intelligent Autonomous Systems**, Fall 2026, San José State University.
 
 - **Final report:** [`paper/main.pdf`](paper/main.pdf), IEEE conference format. Every number traces to a committed file; see [`paper/README.md`](paper/README.md).
+- **AI peer review:** [`docs/reviews/ai-peer-review.pdf`](docs/reviews/ai-peer-review.pdf). It contains a journal-style review of an earlier draft and our response; the revision applied its fixes.
 - **Video demo:** *(link to be added)*
 - **Team:** Advait Shinde, Jasper Morgal
 
@@ -13,20 +14,21 @@ whether telling a learned event–RGB fusion network *where* the RGB image is
 clipped helps it trust the right sensor on real data (FRESH dataset, trained on
 synthetic data only).
 
-1. **Part I: no.** In a controlled, pre-registered matrix of seven fusion rules, a
+1. **Clipping-aware fusion: no.** In a controlled, pre-registered matrix of seven fusion rules, a
    clipping-aware gate is worse than a parameter-matched control. The synthetic
    ranking of fusion rules reverses on real sequences, and RGB alone beats every
    fusion rule. Label-free statistics trace the failure to the simulated event
    branch, which is near chance on real data.
-2. **Part II: repair the sensor, not the rule.** A frozen RGB model labels
-   unlabeled real frames through the pixel-aligned beam splitter. Keypoints in
-   clipped cells are dropped, RANSAC-PnP checks each frame, and the accepted pose
-   is projected into complete pseudo-labels for the event branch. An event memory
-   of the last 3 s handles low motion.
-   - Event-only rotation error falls from 98° to 59°, 23–25° better than AdaBN and DANN.
-   - Low-motion error falls from 108° to 70°.
-   - Event translation error reaches RGB's level (217 vs 202 mm).
-   - Fused rotation still trails RGB alone.
+2. **Improve the sensor, not the rule.** Geometry-checked cross-modal
+   self-training: a frozen RGB model labels unlabeled real frames from other
+   trajectories through the pixel-aligned beam splitter. RANSAC-PnP checks each
+   frame, and the accepted pose is projected into complete pseudo-labels for the
+   event branch. An event memory of the last 3 s handles low motion.
+   - Event-only rotation error falls from 98° to 70°, 23–25° better than AdaBN and DANN.
+   - Event memory lowers it further to 59°, and on low-motion frames from 108° to 70°.
+   - Median event translation error falls from 712 to 57 mm (RGB: 21 mm).
+   - The event branch is still far from RGB, and fusion does not beat RGB alone.
+   - Masking clipped teacher keypoints is no better than masking random ones.
 
 ## Repository layout
 
@@ -62,7 +64,7 @@ uv run python scripts/build_crop_cache.py
 
 ## Reproducing the results
 
-**Part I (synthetic training, frozen real evaluation).**
+**Fusion study (synthetic training, frozen real evaluation).**
 
 ```bash
 uv run python scripts/run_matrix.py configs/experiments/sim2real_v1.yaml       # train the fusion matrix
@@ -73,7 +75,7 @@ bash scripts/run_real_v2.sh       # freeze (SHA-256 manifest), evaluate each che
 refuses unfrozen or changed checkpoints. `scripts/analyze_real.py` runs the
 paired bootstrap with Holm correction.
 
-**Part II (cross-modal self-training and event memory).** Each driver trains
+**Adaptation study (cross-modal self-training and event memory).** Each driver trains
 every arm on cross-trajectory folds, predicts on the held-out trajectories, then
 scores once with `scripts/score_real_v4.py`. The scorer refuses to run unless
 the pre-registration is committed, and refuses to overwrite an existing summary.
@@ -88,6 +90,13 @@ uv run python -c "from pathlib import Path; import torch; from saga_pose.data.ca
 uv run python scripts/selftrain_events.py train --arm st-sat --seed 249   # one arm
 bash scripts/run_real_v4.sh && bash scripts/run_real_v4_dann.sh            # look 4
 bash scripts/run_real_v5.sh                                                # look 5 (event memory)
+```
+
+The post hoc robustness re-analysis (raw rotation error, Cassini + Satty only,
+medians) reuses the saved per-frame errors:
+
+```bash
+uv run python scripts/robustness_real_v4_v5.py   # -> outputs/robustness/real_v4_v5.json
 ```
 
 **Inference** on a cached real sequence is the `predict` stage of

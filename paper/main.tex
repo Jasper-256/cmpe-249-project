@@ -30,7 +30,7 @@
 \begin{document}
 
 \title{When Trust Is Not Enough:\\
-Repairing the Event Branch for Sim-to-Real\\
+The Event Branch Limits Sim-to-Real\\
 Event--RGB Spacecraft Pose Estimation}
 
 \author{\IEEEauthorblockN{Advait Shinde \qquad Jasper Morgal}
@@ -44,26 +44,24 @@ Code: \repo \quad Video: \videolink}}
 Event cameras keep reporting edges where sunlight saturates an RGB camera, which
 makes event--RGB fusion attractive for close-range spacecraft pose estimation.
 We ask whether telling a learned fusion network where the RGB image is clipped
-helps it trust the right sensor on real data, and answer in two parts on the
-FRESH dataset. First, in a controlled, pre-registered matrix of seven fusion
-rules trained only on synthetic data, a clipping-aware gate is worse than a
-parameter-matched control, and the synthetic ranking of fusion rules reverses on
-real sequences: RGB alone beats every fusion rule. A label-free analysis traces
-the reversal to the event branch, which is near chance on real data. Second, we
-repair that branch without real labels. A frozen RGB model labels unlabeled real
-frames through the pixel-aligned beam splitter: keypoints in clipped regions are
-dropped, a RANSAC-PnP check filters frames, and the accepted pose is projected
-into complete pseudo-labels for an event student. An event memory of the last
-3\,s supplies edges when the target barely moves. On held-out trajectories,
-with pre-registered tests and three seeds, self-training cuts event-only
-rotation error from \PtRefAll\dg{} to \PtSatAll\dg{} and beats AdaBN and DANN by
-23--25\dg. Event memory cuts low-motion error from \PtSatLow\dg{} to
-\PtMemLow\dg{} and brings event translation error (\PtMemAllAte\,mm) to the
-level of RGB (\PtRgbAllAte\,mm). Two negative results bound the claim: the
-saturation mask is no better than a random mask of equal coverage, and fused
-rotation still trails RGB alone. A trust signal is only as useful as the sensor
-it trusts, and unlabeled aligned pairs are a cheap way to make that sensor
-transfer.
+helps it trust the right sensor after training only on synthetic data, with the
+real FRESH sequences as a held-out test. In a controlled, pre-registered study of
+seven fusion rules, a clipping-aware gate is worse than a parameter-matched
+control, the synthetic ranking of the rules reverses on real data, and RGB alone
+beats every rule. A label-free analysis traces the failure to the event branch,
+which is near chance on real frames. We then improve that branch without real
+labels. A frozen RGB model labels unlabeled real frames from other trajectories
+through the pixel-aligned beam splitter, a RANSAC-PnP check filters them, and the
+accepted pose is projected into complete pseudo-labels for an event student; an
+event memory of the last 3\,s covers low motion. Self-training lowers event-only
+rotation error from \PtRefAll\dg{} to \PtSatAll\dg, with the gain replicated at three
+seeds, and is 23--25\dg{} better than (single-seed) AdaBN and DANN; memory lowers low-motion error from \PtSatLow\dg{} to
+\PtMemLow\dg, and median translation error falls from \MedRefAte{} to
+\MedMemAte\,mm. The improved branch is still far from RGB (\PtMemAllRten\% vs.\
+\PtRgbAllRten\% of frames within 10\dg), and fusing it does not beat RGB alone.
+Masking clipped teacher keypoints is no better than masking random ones. In this
+setting the bottleneck of sim-to-real event--RGB fusion is the transfer of the
+event sensor, not the rule that decides how much to trust it.
 \end{abstract}
 
 % ======================================================================
@@ -75,8 +73,8 @@ for vision are also common ones: direct sunlight on reflective surfaces saturate
 large parts of a conventional image. Event cameras respond to per-pixel brightness
 \emph{changes} with high dynamic range~\cite{gallego2022survey}, so they keep seeing
 edges where an RGB frame is blown out. FRESH~\cite{fresh} released the first real,
-aligned event--RGB spacecraft dataset captured under harsh lighting, and fused
-the two sensors with a learning-free RANSAC step. Its authors argue that
+aligned event--RGB spacecraft dataset captured under harsh lighting and fused the
+two sensors with a learning-free RANSAC step. Its authors argue that
 attention-based fusion ``makes the fusion itself susceptible to overfitting on
 the synthetic data''~\cite{fresh}, but they do not test a matched attention
 baseline.
@@ -87,33 +85,33 @@ right sensor on real data, beyond what a network of the same size learns without
 it?} Saturation is measurable from the pixels themselves, so a gate that lowers
 RGB trust where pixels are clipped is interpretable and nearly parameter-free.
 
-The answer is \textbf{no}, and the way it fails points to the real bottleneck.
+The answer is \textbf{no}, and the way it fails shapes the rest of the paper.
 Every rule that wins on synthetic glare wins by shifting trust to events, and
 the simulated event branch does not transfer: on real data it is near chance.
-A trust rule cannot help if the trusted sensor is wrong. The second half of the
-paper therefore stops tuning the rule and repairs the sensor. FRESH records both
-cameras through one beam splitter, so every real RGB pixel has an aligned event
-pixel, and the RGB model already works on unsaturated real frames. We use it as a
-teacher for the event branch on \emph{unlabeled} real pairs, and give the event
-branch a memory of past motion for the moments when the target barely moves.
-Our contributions are:
+A trust rule cannot help if the trusted sensor is wrong. We therefore turn from
+the rule to the sensor. FRESH records both cameras through one beam splitter, so
+every real RGB pixel has an aligned event pixel, and the RGB model already works
+on unsaturated real frames. We use it as a teacher for the event branch on
+\emph{unlabeled} real pairs, and give the event branch a memory of past motion
+for the moments when the target barely moves. Our contributions are:
 \begin{enumerate}
 \item \textbf{A controlled, pre-registered fusion study with a negative result
 and its mechanism.} Seven fusion rules share one architecture and recipe,
 including a parameter-matched control and attention fusion (\TotalRuns{} models).
 The synthetic ranking reverses on real data, and label-free statistics trace the
 reversal to the event input.
-\item \textbf{Saturation-aware cross-modal self-training} for event-based
-spacecraft pose: geometry-checked RGB pseudo-labels on aligned real pairs. It
-improves the event branch by about 30\dg{} at three seeds and beats AdaBN and
-DANN by 23--25\dg.
-\item \textbf{Event memory}, motivated and checked label-free before any test:
-three causal accumulation windows up to 3\,s. It removes the low-motion failure
-(\CmpMone\dg) and brings event translation error to the level of RGB.
-\item \textbf{Honest bounds on the claim.} Five pre-registered looks at the real
-test set, Holm-corrected, with negative results reported in full: the saturation
-mask matters only through coverage, a second self-training round adds nothing,
-and fused rotation still trails RGB alone.
+\item \textbf{Geometry-checked cross-modal self-training} of the event branch from
+an aligned RGB teacher, with controls that separate where teacher keypoints are
+dropped from how many. It improves the event branch by about 30\dg{} at three
+seeds and beats AdaBN and DANN by 23--25\dg.
+\item \textbf{Event memory}, motivated by a label-free check before any test: three
+causal accumulation windows up to 3\,s. It lowers low-motion error by
+\CmpMoneAbs\dg{} and median translation error by a further
+\MedSatAte$\to$\MedMemAte\,mm.
+\item \textbf{A transparent evaluation.} Five pre-registered looks at the real test
+set, Holm-corrected tests, three seeds for the central arms, every test-informed
+design choice disclosed, and a robustness re-analysis without the SOHO symmetry
+correction. Negative results are reported in full.
 \end{enumerate}
 
 % ======================================================================
@@ -132,13 +130,15 @@ use the same geometric completion, but the teacher is a \emph{different sensor}.
 
 \textbf{Event-based and event--RGB spacecraft pose.} FRESH~\cite{fresh,fresh_dataset}
 provides 24 real sequences of three mock-ups under harsh lighting and low motion
-and fuses per-sensor keypoints with RANSAC~\cite{ransac}. SPADES~\cite{rathinam2024spades}
-offers real event data for spacecraft pose, on which recent systems combine
-keypoints with unlabeled target-domain adaptation~\cite{janga2026direct}.
-Jawaid et~al.\ show that event cameras still face a sim-to-real gap under strong
-directional light~\cite{jawaid2023event} and close it with certifiable test-time
-self-supervision~\cite{jawaid2024tta}. Wang et~al.~\cite{wang2025crossmodal} fuse
-monocular and neuromorphic streams with attention, and UE-Pose~\cite{uepose}
+and fuses per-sensor keypoints with RANSAC~\cite{ransac}. It also reports two
+adapted baselines that use the unlabeled real test frames: RGB unsupervised domain
+adaptation and an event model with certifiable test-time
+self-supervision~\cite{jawaid2024tta}. SPADES~\cite{rathinam2024spades} offers real
+event data for spacecraft pose, on which recent systems combine keypoints with
+unlabeled target-domain adaptation~\cite{janga2026direct}, and Jawaid
+et~al.\ show that event cameras face a sim-to-real gap of their own under strong
+directional light~\cite{jawaid2023event}. Wang et~al.~\cite{wang2025crossmodal}
+fuse monocular and neuromorphic streams with attention, and UE-Pose~\cite{uepose}
 weights keypoints by evidential uncertainty. None of these uses an aligned RGB
 camera as the teacher for the event branch.
 
@@ -190,7 +190,7 @@ models}, and fusion modules are initialized from a forked random stream so every
 rule shares the same decoder initialization.
 
 A pixel is \emph{clipped} when $\max(R,G,B)\ge254$; the clipping map $s$ is the
-clipped fraction of each cell of a $16\times16$ grid over the crop. The proposed
+clipped fraction of each cell of a $16\times16$ grid over the crop. The
 \textbf{clipping gate} computes, per channel $c$,
 \begin{equation}
 g_c = \sigma\!\left(b_c - \mathrm{softplus}(a_c)\, s\right),
@@ -230,10 +230,10 @@ keys.
 \draw[arr, draw=clipc, dashed] (rgb.west) -- ++(-0.22,0) |- (s.west);
 \node[text=clipc, font=\tiny, rotate=90, anchor=south] at ($(rgb.west)!0.5!(s.west) + (-0.22,0)$) {pixels $\ge254$};
 \end{tikzpicture}}
-\caption{Part I: two-stream keypoint model. A per-level fusion module combines
-RGB features $r$ and event features $e$ as $g\,r+(1-g)\,e$; the rules differ in
-how the trust $g$ is computed (Table~\ref{tab:rules}). The clipping map is
-measured from the RGB pixels and is visible only to the clipping rules.}
+\caption{Two-stream fusion model. A per-level fusion module combines RGB features
+$r$ and event features $e$ as $g\,r+(1-g)\,e$; the rules differ in how the trust
+$g$ is computed (Table~\ref{tab:rules}). The clipping map is measured from the
+RGB pixels and is visible only to the clipping rules.}
 \label{fig:arch}
 \end{figure}
 
@@ -270,7 +270,7 @@ models) added a fixed sim-to-real recipe following the augmentation families
 FRESH reports~\cite{fresh}: in-plane rotation up to $\pm180\dg$, scaling, and
 shifts applied identically to RGB, events, and $s$; photometric noise on RGB; and
 event dropout plus noise events. Checkpoints are selected on augmented synthetic
-validation; no real data are used for training or selection in Part I.
+validation; no real data are used for training or selection of these models.
 
 \begin{figure}[t]
 \centering
@@ -291,31 +291,33 @@ clip RGB pixels; $s$ records where. Green circles are ground-truth keypoints.}
 \begin{figure*}[t]
 \centering
 \includegraphics[width=\textwidth]{figures/method.pdf}
-\caption{Part II: saturation-aware cross-modal self-training with event memory.
-A frozen RGB model trained on synthetic data predicts keypoints on unlabeled real
-frames. Keypoints in clipped cells are discarded, a RANSAC-EPnP consistency check
-accepts or rejects the frame, and the accepted pose is projected to every 3D
-landmark, so the event student is also supervised where the RGB camera is blind.
-The student sees three event-memory channels and, at every step, a labelled
-synthetic batch that anchors it to the original task. In the optional second
-round (dashed blue) the round-1 student's keypoints join the RANSAC step. Steps
-1--4 run once, before training.}
+\caption{Geometry-checked cross-modal self-training with event memory. A frozen
+RGB model trained on synthetic data predicts keypoints on unlabeled real frames.
+Keypoints in clipped cells are discarded (a design choice tested in
+\S\ref{sec:adapt}), a RANSAC-EPnP consistency check accepts or rejects the frame,
+and the accepted pose is projected to every 3D landmark, so the event student is
+also supervised where the RGB camera is blind. The student sees three event-memory
+channels and, at every step, a labelled synthetic batch that anchors it to the
+original task; single-frame arms see the current event frame instead of the
+memory. In the optional second round (dashed blue) the round-1 student's
+keypoints join the RANSAC step. Steps 1--4 run once, before training.}
 \label{fig:method}
 \end{figure*}
 % ----------------------------------------------------------------------
 
 \subsection{Cross-modal self-training of the event branch}\label{sec:st}
-Part~I shows that the event branch, not the fusion rule, limits real accuracy
-(\S\ref{sec:diag}). We therefore adapt the event branch on unlabeled real data
-(Fig.~\ref{fig:method}). The teacher is the round-2 RGB-only model, unchanged.
-For a real frame it predicts keypoints $\hat u_j$; we keep
-$\mathcal K=\{j: s(\hat u_j)\le 0.5\}$, the keypoints whose clipping cell is at
-most half clipped. A RANSAC-EPnP solve over the kept 2D--3D pairs $(\hat u_j,X_j)$
-with a 4\,px threshold (the value frozen on synthetic validation in Part~I) gives
-a pose $(R,t)$ and inliers $\mathcal I$. The frame is accepted if the solve is valid,
-$|\mathcal I|\ge6$, and $|\mathcal I|\ge0.6\,|\mathcal K|$. The accepted pose is
-projected to all $J$ landmarks, $\tilde u_j=\pi(K(RX_j+t))$, which also labels
-keypoints the teacher could not see. The student minimizes
+The fusion study shows that the event branch, not the fusion rule, limits real
+accuracy (\S\ref{sec:diag}). We therefore adapt the event branch on unlabeled real
+data (Fig.~\ref{fig:method}). The teacher is the round-2 RGB-only model,
+unchanged. For a real frame it predicts keypoints $\hat u_j$. By default we keep
+$\mathcal K=\{j: s(\hat u_j)\le 0.5\}$, dropping keypoints whose clipping cell is
+more than half clipped (the \emph{saturation mask}). A RANSAC-EPnP solve over the
+kept 2D--3D pairs $(\hat u_j,X_j)$ with a 4\,px threshold (the value frozen on
+synthetic validation for the fusion study) gives a pose $(R,t)$ and inliers
+$\mathcal I$. The frame is accepted if the solve is valid, $|\mathcal I|\ge6$, and
+$|\mathcal I|\ge0.6\,|\mathcal K|$. The accepted pose is projected to all $J$
+landmarks, $\tilde u_j=\pi(K(RX_j+t))$, which also labels keypoints the teacher
+could not see. The student minimizes
 \begin{equation}
 \mathcal L = \mathcal L_{\text{hm}}\!\big(f(E^{\text{real}}), H(\tilde u)\big)
           + \mathcal L_{\text{hm}}\!\big(f(E^{\text{syn}}), H(u^{\text{syn}})\big),
@@ -323,22 +325,24 @@ keypoints the teacher could not see. The student minimizes
 where $H$ renders Gaussian heatmaps and the second term is a labelled synthetic
 batch that keeps the student anchored to the task.
 
-The student starts from the best synthetic event model of our third look
-(\S\ref{sec:diag}) and trains for 6 epochs over the accepted frames (AdamW,
-learning rate $2\times10^{-4}$, 16 real plus 16 synthetic frames per step). We keep
-the final checkpoint; nothing is selected. Every setting was fixed in a committed
-pre-registration before any adapted model was scored. Adaptation is
-\emph{cross-trajectory}: fold A adapts on trajectories 1--2 of every sequence and
-is tested on 3--4, fold B the reverse, so each test frame is predicted by a model
-that never saw its trajectory.
+The student is the event-only network, initialized from the event model with the
+best real error in our third look (\S\ref{sec:diag}). It trains for 6 epochs over
+the accepted frames (AdamW, learning rate $2\times10^{-4}$, 16 real plus 16
+synthetic frames per step), and we keep the final checkpoint. Every setting was
+fixed in a committed pre-registration before any adapted model was scored.
+Adaptation is \emph{cross-trajectory}: fold A adapts on trajectories 1--2 of every
+sequence and is tested on 3--4, fold B the reverse, so each test frame is
+predicted by a model that never saw its trajectory. The adaptation frames are
+unlabeled frames of the same 24 sequences, as in FRESH's adapted
+baselines~\cite{fresh}.
 
 \textbf{Controls.} \emph{No mask} keeps all teacher keypoints. \emph{Random mask}
 drops a random subset at the same rate as the saturation mask, which separates
 \emph{where} keypoints are dropped from \emph{how many}. \emph{AdaBN}~\cite{li2018adabn}
 re-estimates batch statistics on the adaptation fold. \emph{DANN}~\cite{ganin2016dann}
 trains with the same schedule and an adversarial domain classifier on the two
-coarsest feature levels. Its loss weight follows a label-free rule fixed before
-scoring: the domain term is matched to the task loss at step 0.
+coarsest feature levels; its loss weight follows a label-free rule fixed before
+scoring (the domain term is matched to the task loss at step 0).
 
 \textbf{Second round.} RANSAC runs over the union of the masked teacher keypoints
 and the round-1 student's keypoints, and a frame is accepted if the inliers
@@ -347,10 +351,10 @@ clipped, as long as the event student agrees with geometry.
 
 \subsection{Event memory}\label{sec:mem}
 A static scene produces almost no events, and FRESH contains long low-motion
-stretches. Before testing anything, we measured on real low-motion frames the
-ratio of event activity inside the teacher's keypoint box to the surrounding
-background. Windows up to 0.4\,s give ratios of 0.98--2.1, no better than a single
-frame (0.93--1.83); windows of 0.5--3\,s reach 1.75--2.91. The edges from the last
+stretches. Before testing, we measured on real low-motion frames the ratio of
+event activity inside the teacher's keypoint box to the surrounding background.
+Windows up to 0.4\,s give ratios of 0.98--2.1, no better than a single frame
+(0.93--1.83); windows of 0.5--3\,s reach 1.75--2.91. The edges from the last
 motion are still where the object is. The event memory input therefore has three
 channels,
 \begin{equation}
@@ -373,30 +377,41 @@ current event frame is mostly noise; the 0.5--3\,s channel still outlines it.}
 \label{fig:memory}
 \end{figure}
 
-\subsection{Evaluation protocol}
+\subsection{Evaluation protocol}\label{sec:protocol}
 \textbf{Metrics.} Absolute rotation error (ARE, degrees) and translation error
 (ATE, mm) per frame, the share of frames within 10\dg, and the share within both
-10\dg{} and 10\,mm (``joint''). Results pool all \RealFrames{} real frames.
+10\dg{} and 10\,mm (``joint''). Results pool all \RealFrames{} real frames; for the
+adaptation study we also report medians, because a few failed or wrong solves
+dominate mean errors under RANSAC.
 
 \textbf{Five pre-registered looks.} The real sequences are a held-out test set,
 but this project looked at them five times, each after committing the models,
-comparisons, and claim rules (Table~\ref{tab:looks}). Part~I (looks 1--3) scores
-frozen synthetic-trained models with EPnP and the raw rotation error. Part~II
-(looks 4--5) uses RANSAC-EPnP for every arm, including RGB alone, and scores
-SOHO up to the half-turn symmetry diagnosed in \S\ref{sec:soho}, as fixed in its
-pre-registration; raw errors are reported alongside. Under this protocol RGB
-alone scores \PtRgbAll\dg, or \PtRgbAllRaw\dg{} raw, the same as its Part~I
-RANSAC result (\RansacRealRgbAre\dg).
+comparisons, and claim rules (Table~\ref{tab:looks}). The fusion study (looks
+1--3) scores frozen synthetic-trained models with EPnP and the raw rotation error
+(protocol P1). The adaptation study (looks 4--5) uses the cross-trajectory folds
+and RANSAC-EPnP for every arm, including RGB alone, and scores SOHO up to the
+half-turn symmetry of \S\ref{sec:soho}, as its pre-registration fixed (protocol
+P2). Under P2, RGB alone scores \PtRgbAll\dg, or \PtRgbAllRaw\dg{} raw, the same as
+its P1 RANSAC result (\RansacRealRgbAre\dg).
+
+\textbf{Test-informed choices.} Four choices used information from the test set
+beyond the pre-registered outcomes, and we disclose them here. (i) The SOHO
+symmetry axis was fitted post hoc on round-2 test predictions for trajectory 4.
+(ii) The event student is initialized from the look-3 arm with the best real
+error. (iii) Look 3's pre-registration stated that no further look was planned;
+looks 4 and 5 were added after it, each with its own pre-registration. (iv)
+Adaptation uses unlabeled frames of the test sequences (other trajectories).
+Section~\ref{sec:robust} repeats every adaptation test without (i).
 
 \textbf{Statistics.} Paired comparisons use sequence-level errors over the 24
 sequences with 95\% bootstrap intervals (10,000
 resamples~\cite{efron1993bootstrap}) and Holm correction~\cite{holm1979} within
-each look's primary family. A Part~II claim also requires the same sign at seeds
-250 and 251 where stated.
+each look's primary family. Some adaptation claims also require the same sign at
+seeds 250 and 251.
 
 \begin{table}[t]
 \centering
-\caption{The five looks at the 24 real sequences. Each was pre-registered in a
+\caption{The five looks at the 24 real sequences, each pre-registered in a
 committed file before scoring. P1: EPnP, raw ARE, frozen models. P2:
 cross-trajectory folds, RANSAC-EPnP, SOHO symmetric.}
 \label{tab:looks}
@@ -418,39 +433,37 @@ Look & What is tested & Prot. & Outcome \\
 % ======================================================================
 \section{Experiments and Results}
 
-\subsection{Part I: the synthetic ranking reverses on real data}\label{sec:r1}
-\textbf{Round 1.} Without geometric augmentation, round 1 reproduced the expected
-synthetic picture: under TSS validation, mean fusion roughly halves the error of
-RGB only (\ROneMeanSeedAre\,$\pm$\,\ROneMeanSeedSd\dg{} vs.\
-\ROneRgbSeedAre\,$\pm$\,\ROneRgbSeedSd\dg{} over three seeds). On real data,
-however, all \ROneMethods{} configurations were near chance
-(\ROneAreMin--\ROneAreMax\dg; a random rotation averages 126.5\dg). PnP on the
-ground-truth real keypoints recovers the labelled pose, so labels and geometry
-are correct. The cause is pose coverage: every synthetic training pose has zero
-in-plane roll~\cite{fresh}, while a typical real frame needs 42--83\dg{} of roll to
-reach the nearest training pose. Rotating synthetic validation images reproduces
-the failure without real data (\RollPlainMin--\RollPlainMax\dg{} $\to$
+\subsection{Does clipping-aware fusion transfer?}\label{sec:fusion}
+\textbf{Round 1.} Without geometric augmentation, all \ROneMethods{} configurations
+were near chance on real data (\ROneAreMin--\ROneAreMax\dg; a random rotation
+averages 126.5\dg), although on synthetic glare mean fusion roughly halved the
+error of RGB only (\ROneMeanSeedAre\,$\pm$\,\ROneMeanSeedSd\dg{} vs.\
+\ROneRgbSeedAre\,$\pm$\,\ROneRgbSeedSd\dg{} over three seeds). PnP on ground-truth
+real keypoints recovers the labelled pose, so labels and geometry are correct.
+The cause is pose coverage: every synthetic training pose has zero in-plane
+roll~\cite{fresh}, while a typical real frame needs 42--83\dg{} of roll to reach
+the nearest training pose. Rotating synthetic validation images reproduces the
+failure without real data (\RollPlainMin--\RollPlainMax\dg{} $\to$
 \RollMin--\RollMax\dg). Round 2 adds roll augmentation.
 
-\textbf{Round 2.} Table~\ref{tab:main} and Fig.~\ref{fig:reversal} give the main
-Part~I results. Models now transfer: RGB only reaches \RealRgbAre\dg{}
-(\RealRgbCassini\dg{} on Cassini), and glare training lowers real error by
-\CRgbGlareAbs\dg{} for RGB and \CMeanGlareAbs\dg{} for mean fusion. The fusion
-results do not survive the domain shift. On synthetic glare every fusion rule
-beats RGB only, and the rules that shift the most trust toward events win:
-attention with the clipping bias (\SynAttnClipGlare\dg), attention
-(\SynAttnGlare\dg), and the clipping gate (\SynClipGlare\dg{} against
-\SynConstGlare\dg{} for its control). On real data the same rules are the worst
-fusion rules (\RealAttnAre\dg, \RealAttnClipAre\dg, \RealClipAre\dg), and RGB only
-beats all of them. Event only, strong on synthetic data (\SynEventGlare\dg), is at
-\RealEventAre\dg{} on real data.
+\textbf{Round 2: the ranking reverses.} Table~\ref{tab:main} and
+Fig.~\ref{fig:reversal} give the results. Models now transfer: RGB only reaches
+\RealRgbAre\dg, and glare training lowers real error by \CRgbGlareAbs\dg{} for RGB
+and \CMeanGlareAbs\dg{} for mean fusion. The fusion results do not survive the
+domain shift. On synthetic glare every fusion rule beats RGB only, and the rules
+that shift the most trust toward events win: attention with the clipping bias
+(\SynAttnClipGlare\dg), attention (\SynAttnGlare\dg), and the clipping gate
+(\SynClipGlare\dg{} against \SynConstGlare\dg{} for its control). On real data the
+same rules are the worst fusion rules (\RealAttnAre\dg, \RealAttnClipAre\dg,
+\RealClipAre\dg), and RGB only beats all of them. Event only, strong on synthetic
+data (\SynEventGlare\dg), is at \RealEventAre\dg{} on real data.
 
 \begin{table*}[t]
 \centering
-\caption{Part I, round-2 results (single seed, EPnP, protocol P1). Synthetic
-columns are augmented validation sets (development numbers: checkpoints were
-selected on them). Real columns pool all 24 sequences (\RealFrames{} frames); the
-last three are mean ARE per object. The proposed rule is highlighted; the best
+\caption{Fusion study, round-2 results (single seed, EPnP, protocol P1).
+Synthetic columns are augmented validation sets (development numbers: checkpoints
+were selected on them). Real columns pool all 24 sequences (\RealFrames{} frames);
+the last three are mean ARE per object. The clipping gate is highlighted; the best
 real ARE is bold.}
 \label{tab:main}
 \footnotesize
@@ -468,25 +481,21 @@ Model & clean & glare & ARE (\dg) & ATE (mm) & $\le$10\dg{} (\%) & joint (\%) & 
 \begin{figure*}[t]
 \centering
 \includegraphics[width=\textwidth]{figures/reversal.pdf}
-\caption{Part I: the synthetic ranking reverses on real data. Left: mean ARE on
-augmented synthetic glare validation. Right: the same checkpoints on the 24 real
+\caption{Fusion study: the synthetic ranking reverses on real data. Left: mean ARE
+on augmented synthetic glare validation. Right: the same checkpoints on the 24 real
 sequences; markers show each per-object model and the bar the pooled mean. The
 rules that rely most on events under glare (orange, and attention) are best on
 synthetic data and worst among fusion rules on real data.}
 \label{fig:reversal}
 \end{figure*}
 
-\subsection{Part I: pre-registered comparisons and interventions}
-Table~\ref{tab:comp} reports the pre-registered tests; each row is a controlled
-ablation in which the two models differ in one component.
-
 \begin{table*}[t]
 \centering
-\caption{Part I pre-registered paired comparisons on the real sequences (first
-model minus second; negative favours the first). $\Delta$ARE uses sequence means
-with a 95\% bootstrap interval. P: primary comparison, unadjusted. Holm: adjusted
-over the eight-comparison family. Harsh: frames labelled harsh lighting by the
-FRESH authors. RANSAC: the same comparison under the robust solver. expl.:
+\caption{Fusion study, pre-registered paired comparisons on the real sequences
+(first model minus second; negative favours the first). $\Delta$ARE uses sequence
+means with a 95\% bootstrap interval. P: primary comparison, unadjusted. Holm:
+adjusted over the eight-comparison family. Harsh: frames labelled harsh lighting
+by the FRESH authors. RANSAC: the same comparison under the robust solver. expl.:
 exploratory, outside the family.}
 \label{tab:comp}
 \footnotesize
@@ -499,30 +508,32 @@ Comparison (what it isolates) & $\Delta$ARE (\dg) [95\% CI] & $p$ (Holm) & $\Del
 \end{tabular}
 \end{table*}
 
-\textbf{The clipping signal does not help.} The primary comparison (content +
-clipping gate vs.\ content gate) is a tie (\PrimDiff\dg, CI [\PrimLo, \PrimHi]).
-The cleanest test of the physical signal, the clipping gate against its
-parameter-matched control, goes the wrong way: the gate is \CClipConstAbs\dg{}
-worse (CI [\CClipConstLo, \CClipConstHi], Holm $p=\CClipConstP$), and
-\CClipConstHarshAbs\dg{} worse on the harsh frames it was designed for. It is
-also \CClipMeanAbs\dg{} worse than plain averaging, and the result holds under
-RANSAC. The signal helps only as a bias inside attention
-(\CAttnClipAttnAbs\dg{} better than attention), which partly offsets attention's
-own deficit.
+\textbf{The clipping signal does not help} (Table~\ref{tab:comp}). The primary
+comparison (content + clipping gate vs.\ content gate) is a tie (\PrimDiff\dg, CI
+[\PrimLo, \PrimHi]). The cleanest test of the physical signal, the clipping gate
+against its parameter-matched control, goes the wrong way: the gate is
+\CClipConstAbs\dg{} worse (CI [\CClipConstLo, \CClipConstHi], Holm
+$p=\CClipConstP$) and \CClipConstHarshAbs\dg{} worse on the harsh frames it was
+designed for. It is also \CClipMeanAbs\dg{} worse than plain averaging, and the
+result holds under RANSAC. Zeroing $s$ at test time makes the trained gate
+\emph{better} by \IvClipZeroAbs\dg{} (Table~\ref{tab:interv}), as much as forcing
+all gates to 0.5: clipping is in every real crop (\ClipPrevalence\%), so the gate
+routes part of every image to the event branch. The interventions leave the
+constant control and content gate unchanged, which checks the intervention code.
 
-\textbf{Interventions show the direction of the harm.} Zeroing $s$ at test time
-makes the trained clipping gate \emph{better} by \IvClipZeroAbs\dg{}
-(Table~\ref{tab:interv}), as much as forcing all gates to 0.5. Clipping is
-everywhere in the real data: \ClipPrevalence\% of real crops contain a clipped
-cell, so the gate routes a sizeable part of every real image to the event branch.
-The constant control and the content gate do not read $s$, and the interventions
-leave them unchanged, which also checks the intervention code.
+\textbf{FRESH's attention concern is supported.} Coarse attention is
+\CAttnMeanAbs\dg{} worse than mean fusion on real data (Holm $p\,\CAttnMeanP$),
+although it is better on synthetic glare. \textbf{No fusion rule beats the better
+single sensor}: mean fusion is \CMeanRgbAbs\dg{} worse than RGB only (Holm
+$p=\CMeanRgbP$) and \CMeanEventAbs\dg{} better than event only. RANSAC re-solving
+does not change these conclusions (RGB only \RansacRealRgbAre\dg; fusion rules
+\RansacRealContentClipAre--\RansacRealClipAre\dg).
 
 \begin{table}[t]
 \centering
-\caption{Part I test-time interventions on real data: change in sequence-mean
-ARE (\dg) / ATE (mm) relative to the unmodified model. Negative means the
-intervention \emph{improves} the model.}
+\caption{Fusion study, test-time interventions on real data: change in
+sequence-mean ARE (\dg) / ATE (mm) relative to the unmodified model. Negative
+means the intervention \emph{improves} the model.}
 \label{tab:interv}
 \footnotesize
 \setlength{\tabcolsep}{3pt}
@@ -534,23 +545,6 @@ Model & shuffle $s$ & $s{=}0$ & all gates $=0.5$ \\
 \bottomrule
 \end{tabular}
 \end{table}
-
-\textbf{FRESH's attention concern is supported.} Coarse attention is
-\CAttnMeanAbs\dg{} worse than mean fusion on real data (Holm $p\,\CAttnMeanP$),
-although it is better on synthetic glare. \textbf{Fusion does not beat the better
-single sensor}: mean fusion is \CMeanRgbAbs\dg{} worse than RGB only (Holm
-$p=\CMeanRgbP$) and \CMeanEventAbs\dg{} better than event only. Every fusion rule
-sits between the two sensors, and the event branch costs accuracy rather than
-adding it. RANSAC re-solving of the same keypoints does not change these
-conclusions (RGB only \RansacRealRgbAre\dg; fusion rules
-\RansacRealContentClipAre--\RansacRealClipAre\dg).
-
-\textbf{Reference to published numbers.} FRESH reports per-sequence success
-within 10\dg{} of 0.36 (RGB), 0.33 (events), and 0.55 (RANSAC fusion), with a
-detector, 512\,px inputs, and their own networks~\cite{fresh}. Our RGB-only model
-reaches \RealRgbRotTen\% of frames within 10\dg. The protocols differ (oracle
-crops at 256\,px), so this is a rough reference, not a ranking. One difference is
-real: FRESH's event network transfers and ours does not.
 
 \subsection{Diagnosis: the event branch does not transfer}\label{sec:diag}
 Every rule that does well on synthetic glare moves trust from saturated RGB to
@@ -610,31 +604,34 @@ activity and RGB edges correlate best within 2\,px of zero shift in
 \VthreeRuns{} event-only models with event augmentations built from these
 statistics (a support filter, structured native-scale noise, and dropout; three
 seeds each). Native noise was the best arm, \VthreeGainNoiseMin--\VthreeGainNoiseMax\dg{}
-better than its same-seed reference, but its real error stayed at
-\VthreeNoiseMin--\VthreeNoiseMax\dg; dropout did not help. Making synthetic events
-look more real is not enough to make them useful. Part~II uses real events
-instead.
+better than its same-seed reference, and the support filter also helped
+(\VthreeGainSupportMin--\VthreeGainSupportMax\dg), but real error stayed at
+\VthreeNoiseMin--\VthreeNoiseMax\dg{} for the best arm; dropout did not help. Making synthetic events
+look more real was not enough, so the next step uses real events.
 
-\subsection{Part II: repairing the event branch}
-Table~\ref{tab:selftrain} and Fig.~\ref{fig:progress} give the Part~II results,
+\subsection{Improving the event branch with unlabeled real pairs}\label{sec:adapt}
+Table~\ref{tab:selftrain} and Fig.~\ref{fig:progress} give the adaptation results,
 and Fig.~\ref{fig:contrasts} all 13 pre-registered primary tests.
 
 \begin{table*}[t]
 \centering
-\caption{Part II results on the 24 real sequences (protocol P2: cross-trajectory
+\caption{Adaptation study on the 24 real sequences (protocol P2: cross-trajectory
 folds, RANSAC-EPnP for every row, SOHO scored up to its half-turn symmetry; raw:
-without the symmetry). Seed 249 unless noted; the last column gives the mean
-$\pm$ s.d.\ of all-frame ARE over seeds 249--251. Bold: best event-only value.
-Fusion rows combine the RGB teacher with an event student at test time:
-clip-gated keypoints take each keypoint from RGB unless its cell is more than
-half clipped; RANSAC union solves over both sets, as in FRESH.}
+without the symmetry). Seed 249 unless noted; the last column gives mean $\pm$
+s.d.\ of all-frame ARE over seeds 249--251. Bold: best event-only value per error
+column. Mean ATE under RANSAC is dominated by a few failed or wrong solves; the
+same RGB model scores \RealRgbAte\,mm mean ATE with EPnP+LM (Table~\ref{tab:main}),
+so compare translation within this table only and prefer the medians. Fusion rows
+combine the RGB teacher with an event student at test time: clip-gated keypoints
+take each keypoint from RGB unless its cell is more than half clipped; RANSAC union
+solves over both sets, as in FRESH.}
 \label{tab:selftrain}
 \footnotesize
-\setlength{\tabcolsep}{4.5pt}
-\begin{tabular}{@{}lccc|cccc@{}}
+\setlength{\tabcolsep}{3.6pt}
+\begin{tabular}{@{}lcccc|ccccc@{}}
 \toprule
-& \multicolumn{3}{c|}{ARE (\dg), pooled} & & & & \\
-Model & all & harsh & low motion & raw ARE (\dg) & $\le$10\dg{} (\%) & ATE (mm) & all, 3 seeds \\
+& \multicolumn{4}{c|}{Mean ARE (\dg), pooled} & $\le$10\dg & median & \multicolumn{2}{c}{ATE (mm)} & all, \\
+Model & all & harsh & low mot. & raw & (\%) & ARE (\dg) & mean & median & 3 seeds \\
 \midrule
 \inputtab generated/tab_selftrain.tex
 \bottomrule
@@ -644,52 +641,55 @@ Model & all & harsh & low motion & raw ARE (\dg) & $\le$10\dg{} (\%) & ATE (mm) 
 \begin{figure*}[t]
 \centering
 \includegraphics[width=\textwidth]{figures/selftrain_progress.pdf}
-\caption{Part II: event-only error on real data, from the synthetic-trained model
-to the full method. Bars and thick ticks are seed 249; open markers are seeds 250
-and 251 (an arrow marks a seed off the axis). The dashed line is RGB alone under
-the same protocol. Self-training lowers error on every slice but barely on low motion;
-event memory removes the low-motion failure and brings translation error to the
-level of RGB.}
+\caption{Adaptation study: event-only error on real data, from the
+synthetic-trained model to the full method. Bars and thick ticks are seed 249; open
+markers are seeds 250 and 251 (an arrow marks a seed off the axis). The dashed
+line is RGB alone under the same protocol. Self-training lowers rotation error on
+every slice but barely on low motion; event memory lowers it there and cuts median
+translation error, but the event branch stays well behind RGB.}
 \label{fig:progress}
 \end{figure*}
 
-\textbf{Self-training makes the event branch usable.} Cross-modal self-training
-lowers event-only error from \PtRefAll\dg{} to \PtSatAll\dg{} (H1: \CmpHone\dg,
-CI [\CmpHoneLo, \CmpHoneHi], Holm $p\,\CmpHoneP$), and by
-\CmpFourRtwofiftyAbs\dg{} and \CmpFourRtwofiftyoneAbs\dg{} at seeds 250 and 251.
-The gain is largest on harsh frames (\CmpFourSone\dg). The two standard label-free
-baselines barely move the model: AdaBN reaches \PtAdabnAll\dg{} and DANN
-\PtDannAll\dg, so self-training is \CmpHsixAbs\dg{} and \CmpHsevenAbs\dg{} better
-(H6, H7). Real supervision, even noisy, matters more than aligning statistics.
-After the fact, using labels only for this diagnostic, the accepted pseudo-labels
-have a median keypoint error of \PseudoMedMin--\PseudoMedMax\,px per object.
+\textbf{Self-training improves the event branch.} Cross-modal self-training lowers
+event-only error from \PtRefAll\dg{} to \PtSatAll\dg{} (H1: \CmpHone\dg, CI
+[\CmpHoneLo, \CmpHoneHi], Holm $p\,\CmpHoneP$), and by \CmpFourRtwofiftyAbs\dg{}
+and \CmpFourRtwofiftyoneAbs\dg{} at seeds 250 and 251. The gain is largest on harsh
+frames (\CmpFourSone\dg). The two standard label-free baselines barely move the
+model: AdaBN reaches \PtAdabnAll\dg{} and DANN \PtDannAll\dg, so self-training is
+\CmpHsixAbs\dg{} and \CmpHsevenAbs\dg{} better (H6, H7). Noisy real supervision
+matters more than aligning statistics. After the fact, using labels only for this
+diagnostic, the accepted pseudo-labels have a median keypoint error of
+\PseudoMedMin--\PseudoMedMax\,px per object. The improved branch is still far from
+accurate: \PtSatAllRten\% of its frames are within 10\dg, against
+\PtRgbAllRten\% for RGB.
 
-\textbf{The saturation mask matters only through coverage.} The mask beats no mask
-by a small margin (H4: \CmpHfour\dg, Holm $p=\CmpHfourP$) but ties a random mask of
-equal discard rate (H5: \CmpHfive\dg, $p=\CmpHfiveP$). Coverage explains both
-results. Masking raises the share of accepted adaptation frames from
-\CovNomask\% (no mask) to \CovSat\% because clipped keypoints are the ones most
-likely to break the inlier test, and a random mask of the same size reaches
-\CovRand\%. Pseudo-label accuracy is nearly the same in all three
+\textbf{Where the teacher's keypoints are dropped does not matter.} The saturation
+mask beats no mask by a small margin (H4: \CmpHfour\dg, Holm $p=\CmpHfourP$) but
+ties a random mask of equal discard rate (H5: \CmpHfive\dg, $p=\CmpHfiveP$).
+Coverage explains both results. Masking raises the share of accepted adaptation
+frames from \CovNomask\% (no mask) to \CovSat\%, because clipped keypoints are the
+ones most likely to break the inlier test, and a random mask of the same size
+reaches \CovRand\%. Pseudo-label accuracy is nearly the same in all three
 (\PseudoMedMin--\PseudoMedMax, \PseudoMedNomaskMin--\PseudoMedNomaskMax, and
-\PseudoMedRandMin--\PseudoMedRandMax\,px). The geometric check, not the location
-of the dropped keypoints, keeps the labels clean.
+\PseudoMedRandMin--\PseudoMedRandMax\,px). The geometric check, not the saturation
+signal, keeps the labels clean, which is why we name the method after it.
 
-\textbf{Event memory removes the low-motion failure.} Every single-frame event
+\textbf{Event memory reduces the low-motion failure.} Every single-frame event
 model stays between \PtRandLow\dg{} and \PtRefLow\dg{} on low-motion frames,
 whatever the adaptation. Event memory lowers the self-trained model's
-\PtSatLow\dg{} to \PtMemLow\dg{} (M1: \CmpMone\dg, CI [\CmpMoneLo,
-\CmpMoneHi], Holm $p\,\CmpMoneP$) and the all-frame error to \PtMemAll\dg{} (M2:
-\CmpMtwo\dg). Translation improves even more: event-only ATE falls from
-\PtSatAllAte\,mm to \PtMemAllAte\,mm, close to RGB alone (\PtRgbAllAte\,mm), and
-\PtAteDrop\% below the synthetic-trained model. In total, the event branch is
-\PtGainTotal\dg{} better than where it started, without a single real label.
+\PtSatLow\dg{} to \PtMemLow\dg{} (M1: \CmpMone\dg, CI [\CmpMoneLo, \CmpMoneHi],
+Holm $p\,\CmpMoneP$) and the all-frame error to \PtMemAll\dg{} (M2: \CmpMtwo\dg).
+This turns near-chance errors into large ones rather than accurate poses: only
+\PtMemLowRten\% of low-motion frames are within 10\dg. Translation improves more
+clearly. Median event-only ATE falls from \MedRefAte\,mm (synthetic-trained) to
+\MedSatAte\,mm (self-trained) and \MedMemAte\,mm (with memory), against
+\MedRgbAte\,mm for RGB alone.
 
 \textbf{A second round adds nothing.} Adding the round-1 student to the RANSAC
 step raises coverage from \CovSat\% to \CovRtwo\% (single frame) and \CovFull\%
 (with memory), but accuracy does not follow: the single-frame second round is no
-better than round 1 (M3: \CmpMthree\dg, $p=\CmpMthreeP$), and memory plus round
-2 (\PtFullAll\dg) is no better than memory alone (\PtMemAll\dg). Its pre-registered
+better than round 1 (M3: \CmpMthree\dg, $p=\CmpMthreeP$), and memory plus round 2
+(\PtFullAll\dg) is no better than memory alone (\PtMemAll\dg). Its pre-registered
 test against the round-1 student holds at all three seeds (M4: \CmpMfour\dg,
 \CmpFiveRtwofifty\dg, \CmpFiveRtwofiftyone\dg), but that gain comes from memory.
 More pseudo-labels from the same sources did not add information.
@@ -697,47 +697,80 @@ More pseudo-labels from the same sources did not add information.
 \begin{figure}[t]
 \centering
 \includegraphics[width=\columnwidth]{figures/contrasts.pdf}
-\caption{All 13 pre-registered primary contrasts of Part II (paired
+\caption{All 13 pre-registered primary contrasts of the adaptation study (paired
 per-sequence bootstrap, 95\% CI; Holm within each look). Green: supported
 improvement; red: significantly worse; open: not significant. M4 also holds at
-seeds 250 and 251.}
+seeds 250 and 251. Table~\ref{tab:robust} repeats them without the SOHO symmetry.}
 \label{fig:contrasts}
 \end{figure}
 
-\subsection{Part II: fusion with the repaired event branch}
-With the repaired student, fused rotation still trails RGB alone. Clip-gated
-keypoints are \CmpHthreeAbs\dg{} worse than RGB overall with the round-1 student
-(H3) and \CmpMsixAbs\dg{} worse with the best student (M6); on harsh frames, where
-fusion was supposed to help, the gap is \CmpHtwoAbs\dg{} and \CmpMfiveAbs\dg{}
-(H2, M5). FRESH-style RANSAC union fusion is closer
-(\CmpFiveSthree\dg{} on harsh frames, not significant). The reason is visible in
-Table~\ref{tab:selftrain}: event-only students reach 10\dg{} on about a fifth of
-frames, RGB on \PtRgbAllRten\%, so replacing even clipped RGB keypoints with event
-keypoints usually loses rotation accuracy.
+\subsection{Fusion with the improved event branch}
+Fused rotation still trails RGB alone. Clip-gated keypoints are
+\CmpHthreeAbs\dg{} worse than RGB overall with the round-1 student (H3) and
+\CmpMsixAbs\dg{} worse with the best student (M6); on harsh frames, where fusion
+was supposed to help, the gap is \CmpHtwoAbs\dg{} and \CmpMfiveAbs\dg{} (H2, M5).
+RANSAC union fusion is closer (\CmpFiveSthree\dg{} on harsh frames, not
+significant) and, scored without the SOHO symmetry, ties RGB overall
+(\RobRawFiveSfour\dg, $p=\RobRawFiveSfourP$). Event-only students reach 10\dg{} on
+about a fifth of frames, RGB on \PtRgbAllRten\%, so replacing even clipped RGB
+keypoints with event keypoints usually loses rotation accuracy.
 
-Translation tells a different story, which we report as descriptive because it
-was not a pre-registered test: union fusion with the full student has the lowest
-translation error of any model (\PtUnionFullAllAte\,mm vs.\ \PtRgbAllAte\,mm for
-RGB alone; \PtUnionSatAllAte\,mm with the round-1 student). This is the first
-point in the study where events measurably add to RGB.
+Translation shows no clear fusion gain either. Union fusion has a lower mean ATE
+than RGB for \UnionBelowRgb{} of \UnionCount{} event students
+(\UnionAteMin--\UnionAteMax\,mm against \PtRgbAllAte\,mm), including the
+unadapted one (\UnionRefAte\,mm), so that effect comes from the union step rather
+than from adaptation. Its median ATE (\MedUnionFullAte\,mm with the best student)
+is no better than RGB's (\MedRgbAte\,mm). None of these translation comparisons
+was pre-registered.
 
-\subsection{System cost}
-Table~\ref{tab:system} reports inference and training costs for the Part~I
-models. Fusion roughly doubles compute and latency over RGB only
-(\FlopsMean{} vs.\ \FlopsRgb{} GFLOPs; \LatMean{} vs.\ \LatRgb{}\,ms per frame on
-a laptop CPU), and the clipping gate itself adds only \ParamsClipFusion{}
-parameters. Part~II changes no architecture: the event student is the event-only
-model, and event memory replaces replicated input channels. At deployment it needs
-a buffer of 90 crop-aligned activity maps (5.9\,MB at $256^2$, 8 bits) and 90
-bilinear warps per frame. All \SelftrainRuns{} adaptation runs took
-\SelftrainHours{} GPU-hours on the same laptop GPU.
+\subsection{Robustness of the adaptation results}\label{sec:robust}
+The SOHO symmetry axis was fitted on test predictions, so we re-ran all 13
+primary contrasts from the saved per-frame errors, with the same bootstrap and
+Holm families: once with the raw rotation error on all 24 sequences, and once on
+the 16 Cassini and Satty sequences only (Table~\ref{tab:robust}). This analysis
+was added after review and is post hoc; it uses no new predictions. Every
+conclusion keeps its sign. Self-training (H1, H6, H7) and event memory on low
+motion (M1) stay significant under both, and clip-gated fusion stays worse than
+RGB overall (H3, M6). With only 16 sequences, the all-frame memory gain
+(M2: \RobNosohoMtwo\dg, $p=\RobNosohoMtwoP$) and M4 (\RobNosohoMfour\dg,
+$p=\RobNosohoMfourP$) are no longer significant, and the harsh-frame fusion
+penalty H2 is not significant without the symmetry.
 
 \begin{table}[t]
 \centering
-\caption{Part I inference and training cost. Parameters and forward FLOPs at
-batch 1 ($256\times256$ inputs, $J{=}18$), median latency over 50 runs on an
-Apple M1 (CPU, 4 threads; GPU via MPS). Training is minutes per object on one RTX
-5060 Laptop GPU. Real ARE is protocol P1.}
+\caption{Robustness of the 13 primary adaptation contrasts: $\Delta$ARE (\dg) and
+Holm-adjusted $p$ under the pre-registered scoring, the raw rotation error, and
+Cassini + Satty only (16 sequences). Post hoc; bold: $p<0.05$.}
+\label{tab:robust}
+\scriptsize
+\setlength{\tabcolsep}{2.2pt}
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{@{}llccc@{}}
+\toprule
+& Contrast & Pre-registered & Raw & No SOHO \\
+\midrule
+\inputtab generated/tab_robust.tex
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\subsection{System cost}
+Table~\ref{tab:system} reports inference and training costs for the fusion
+models. Fusion roughly doubles compute and latency over RGB only
+(\FlopsMean{} vs.\ \FlopsRgb{} GFLOPs; \LatMean{} vs.\ \LatRgb{}\,ms per frame on
+a laptop CPU), and the clipping gate itself adds only \ParamsClipFusion{}
+parameters. The adaptation study changes no architecture: the event student is
+the event-only model, and event memory replaces replicated input channels. At
+deployment it needs a buffer of 90 crop-aligned activity maps (5.9\,MB at
+$256^2$, 8 bits) and 90 bilinear warps per frame. All \SelftrainRuns{} adaptation
+runs took \SelftrainHours{} GPU-hours on the same laptop GPU.
+
+\begin{table}[t]
+\centering
+\caption{Inference and training cost of the fusion models. Parameters and forward
+FLOPs at batch 1 ($256\times256$ inputs, $J{=}18$), median latency over 50 runs on
+an Apple M1 (CPU, 4 threads; GPU via MPS). Training is minutes per object on one
+RTX 5060 Laptop GPU. Real ARE is protocol P1.}
 \label{tab:system}
 \scriptsize
 \setlength{\tabcolsep}{2.2pt}
@@ -755,56 +788,74 @@ Model & (M) & params & & (ms) & (ms) & (min) & (\dg) \\
 \section{Failure Analysis, Negative Results, and Limitations}
 
 \subsection{SOHO: a viewpoint-specific half-turn ambiguity}\label{sec:soho}
-In Part~I SOHO fails for every model (\RealSohoMin--\RealSohoMax\dg{} mean ARE,
-excluding event only). A forensic audit, using real labels only for diagnosis,
-finds the error concentrated in trajectory~4: there,
+In the fusion study SOHO fails for every model (\RealSohoMin--\RealSohoMax\dg{}
+mean ARE, excluding event only). A forensic audit, using real labels only for
+diagnosis, finds the error concentrated in trajectory~4: there,
 \SohoFlipShareMin--\SohoFlipShareMax\% of RGB-only frames are off by more than
-150\dg, and one half-turn about a fixed body axis reduces the median error to
-\SohoAfterFlipMin--\SohoAfterFlipMax\dg. The labels are right: a CAD silhouette at
-the ground-truth pose matches the real foreground better than the prediction in
-\SohoGtBetterMin--\SohoGtBetterMax\% of frames. From these viewpoints the flipped
-spacecraft's silhouette overlaps the true one strongly (median IoU
-\SohoFlipIouMin--\SohoFlipIouMax, against
+150\dg, and a half-turn about a body axis fitted to these predictions reduces the
+median error to \SohoAfterFlipMin--\SohoAfterFlipMax\dg. The labels are right: a
+CAD silhouette at the ground-truth pose matches the real foreground better than
+the prediction in \SohoGtBetterMin--\SohoGtBetterMax\% of frames. From these
+viewpoints the flipped spacecraft's silhouette overlaps the true one strongly
+(median IoU \SohoFlipIouMin--\SohoFlipIouMax, against
 \SohoFlipIouOtherMin--\SohoFlipIouOtherMax{} elsewhere). Scoring the half-turn as
-equivalent cuts RGB-only SOHO error from \SohoRgbOrig\dg{} to \SohoRgbSym\dg. Part~I
-reports this only as a diagnosis; Part~II adopted it in its pre-registration and
-reports raw errors alongside (Table~\ref{tab:selftrain}). Neither part's
-conclusions depend on SOHO.
+equivalent cuts RGB-only SOHO error from \SohoRgbOrig\dg{} to \SohoRgbSym\dg. The
+fusion study reports this only as a diagnosis; the adaptation study adopted it in
+its pre-registration, and \S\ref{sec:robust} shows its conclusions without it.
 
 \subsection{Negative results}
 \begin{itemize}
 \item \textbf{The physical trust signal failed twice.} As a fusion gate it is
-worse than its control (Part~I). As a pseudo-label mask it is no better than a
-random mask of equal size (H5). In both cases the useful effect came from
-elsewhere: the event branch in Part~I, the geometric check and coverage in Part~II.
-\item \textbf{More pseudo-labels did not help.} The second round labelled \CovGainRtwo\% and
-\CovGainFull\% more adaptation frames than round 1 without lowering error (M3).
+worse than its control. As a pseudo-label mask it is no better than a random mask
+of equal size (H5). In both cases the useful effect came from elsewhere: the event
+branch in the fusion study, the geometric check and coverage in the adaptation
+study.
+\item \textbf{More pseudo-labels did not help.} The second round labelled
+\CovGainRtwo\% and \CovGainFull\% more adaptation frames than round 1 without
+lowering error (M3).
 \item \textbf{Harsh frames remain hard for events.} Event memory helps little on
-harsh frames (\PtMemHarsh\dg{} vs.\ \PtSatHarsh\dg{}), and pseudo-labels come mostly
+harsh frames (\PtMemHarsh\dg{} vs.\ \PtSatHarsh\dg), and pseudo-labels come mostly
 from frames where RGB is self-consistent, so the hardest frames are the least
 supervised.
-\item \textbf{Fused rotation still trails RGB} by 4--9\dg{} (H2, H3, M5, M6).
+\item \textbf{Fusion never beats RGB alone} in rotation, before or after adaptation,
+and shows no clear translation gain.
 \end{itemize}
+
+\subsection{Comparison with FRESH's adapted baselines}
+FRESH reports per-sequence average success within 10\dg{} of 0.36 (RGB), 0.33
+(events), and 0.55 (RANSAC fusion) for models trained on synthetic data, and 0.52
+for RGB domain adaptation and 0.61 for an event model with certifiable test-time
+self-supervision, both of which use the unlabeled real test frames~\cite{fresh}.
+Our protocol differs (oracle crops at 256\,px, pooled frames), so these numbers
+are a reference, not a ranking. Two differences are nevertheless real. FRESH's
+event model already reaches 0.33 without adaptation, while ours is near chance,
+and its adapted event model beats our adapted student (\PtMemAllRten\% of frames).
+And FRESH's fusion helps while ours does not. Both point to our event pipeline,
+for example the coarse synthetic event encoding of Table~\ref{tab:events}, as a
+remaining weakness, and certifiable test-time self-supervision as a baseline we
+did not reproduce.
 
 \subsection{Limitations and threats to validity}
 \begin{itemize}
 \item \textbf{Five looks at one test set.} Each look was pre-registered and no
 checkpoint, threshold, or augmentation magnitude was tuned on real results, but
-every look after the first was designed knowing earlier outcomes. Part~II's
-improvements are large relative to their intervals and replicate across seeds;
-small effects (H4) deserve less weight.
-\item \textbf{One dataset, one lab.} Adaptation and test frames come from the
-same mock-ups and facility, on different trajectories. Transfer to a new target
-or sensor (e.g.\ SPADES~\cite{rathinam2024spades}) is untested.
+every look after the first was designed knowing earlier outcomes, and four further
+choices drew on the test set (\S\ref{sec:protocol}). The adaptation gains are large
+relative to their intervals, replicate across seeds, and survive without the
+fitted symmetry; small effects (H4, M2, M4) deserve less weight.
+\item \textbf{One dataset, transductive adaptation.} Adaptation and test frames
+come from the same mock-ups, facility, and sequences, on different trajectories.
+Transfer to a new target or sensor, for example SPADES~\cite{rathinam2024spades},
+is untested.
 \item \textbf{Oracle crops.} All models crop from the annotation box at 256\,px,
-and the event memory warps use past crop boxes. A deployed system needs a
-detector or tracker; absolute numbers are optimistic and not comparable with
-FRESH's detector-based 512\,px pipeline.
-\item \textbf{Seeds and teacher.} Part~I round 2 is single-seed; Part~II's central
-arms have three seeds but one teacher, and the controls one seed.
-\item \textbf{Two protocols.} Part~I and Part~II differ in solver, folds, and SOHO
-scoring. We report raw errors and RGB under both so the parts can be related, but
-their tables are not directly comparable.
+and the event-memory warps use past crop boxes. A deployed system needs a detector
+or tracker; absolute numbers are optimistic.
+\item \textbf{Seeds and teacher.} The round-2 fusion matrix is single-seed; the
+central adaptation arms have three seeds but one teacher, and the controls one
+seed.
+\item \textbf{Two protocols.} The fusion and adaptation studies differ in solver,
+folds, and SOHO scoring. We report raw errors and RGB under both so they can be
+related, but their tables are not directly comparable.
 \end{itemize}
 
 % ======================================================================
@@ -815,28 +866,30 @@ is clipped helps it transfer from synthetic training to real harsh-lighting
 spacecraft imagery. In a controlled, pre-registered study it does not: the
 clipping gate is worse than its parameter-matched control, attention is the worst
 fusion rule on real data, and the synthetic ranking of fusion rules reverses. The
-common cause is the sensor the rules shift trust toward. We then repaired that
-sensor without real labels. Saturation-aware cross-modal self-training uses the
-aligned RGB camera as a geometry-checked teacher and improves the event branch by
-about 30\dg, far more than AdaBN or DANN. Event memory removes its low-motion
-failure and brings its translation error to the level of RGB. The general lessons
-are that a physically grounded trust signal does not prevent sim-to-real failure
-when the trusted sensor does not transfer, and that unlabeled aligned pairs are a
-practical way to make it transfer.
+common cause is the sensor the rules shift trust toward. Training the event branch
+on unlabeled real frames, with an aligned RGB camera as a geometry-checked teacher,
+improves it by about 30\dg{} and far more than AdaBN or DANN, and event memory
+reduces its low-motion failure and cuts its median translation error twelvefold.
+Even so, the event branch remains well behind RGB, and fusing it still does not
+beat RGB alone. In this setting the bottleneck of event--RGB fusion is the
+transfer of the event sensor, not the trust rule, and a physically grounded trust
+signal did not help in either role we tested.
 
-Fused rotation still trails RGB alone, so the original goal, events that rescue
-RGB under glare, is not yet met. The next steps are to test the self-trained
-event branch and translation fusion on a second dataset with real events, to
-replace oracle crops with a detector and evaluate at 512\,px, and to supervise
-harsh frames directly, for example with temporally propagated pseudo-labels from
-neighbouring unsaturated frames.
+The next steps are to fix the event representation (the synthetic encoding gap of
+Table~\ref{tab:events}), compare against certifiable test-time self-supervision,
+supervise harsh frames directly with temporally propagated pseudo-labels, and test
+the adapted event branch on an untouched real event dataset with a detector instead
+of oracle crops.
 
 \section*{Reproducibility}
 Code, configurations, pre-registrations, frozen manifests, per-run reports, and
 the scripts that generate every table and figure in this paper are at \repo{}
 (\texttt{paper/} directory; \texttt{paper/README.md} maps each result to its
-source file). Raw data and checkpoints are not redistributed. The FRESH dataset
-is available from Zenodo~\cite{fresh_dataset}.
+source file). The robustness re-analysis is
+\texttt{scripts/robustness\_real\_v4\_v5.py}. An AI peer review of an earlier draft,
+which prompted the robustness analysis and several corrections, is in
+\texttt{docs/reviews/}. Raw data and checkpoints are not redistributed. The FRESH
+dataset is available from Zenodo~\cite{fresh_dataset}.
 
 \bibliographystyle{IEEEtran}
 \bibliography{references}

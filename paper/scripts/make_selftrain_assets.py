@@ -1,9 +1,11 @@
 """Generate the paper's event-branch numbers, tables, and figures (Secs. III-D to IV-E).
 
 Reads only committed files: ``outputs/real-v3/analysis_primary.json``,
-``outputs/real-v4/summary.json``, ``outputs/real-v5/summary.json`` and
-``outputs/selftrain/records/*.json``. Writes ``paper/generated/numbers_selftrain.tex``,
-``paper/generated/tab_selftrain.tex`` and vector figures in ``paper/figures/``.
+``outputs/real-v4/summary.json``, ``outputs/real-v5/summary.json``,
+``outputs/selftrain/records/*.json`` and ``outputs/robustness/real_v4_v5.json``
+(medians and the post hoc raw / no-SOHO re-analysis). Writes
+``paper/generated/numbers_selftrain.tex``, ``tab_selftrain.tex``, ``tab_robust.tex``
+and vector figures in ``paper/figures/``.
 The optional qualitative panel (``--memory-panel``) also needs the local FRESH
 crop and event-memory caches; it reads no labels.
 
@@ -34,6 +36,7 @@ V4 = ROOT / "outputs" / "real-v4" / "summary.json"
 V5 = ROOT / "outputs" / "real-v5" / "summary.json"
 V3 = ROOT / "outputs" / "real-v3" / "analysis_primary.json"
 RECORDS = ROOT / "outputs" / "selftrain" / "records"
+ROBUST = ROOT / "outputs" / "robustness" / "real_v4_v5.json"
 
 plt.rcParams.update(
     {
@@ -123,6 +126,11 @@ def main() -> None:
         a, b = v4["methods"][k]["overall"], v5["methods"][k]["overall"]
         assert abs(a["are_pooled_deg"] - b["are_pooled_deg"]) < 1e-9, k
 
+    robust = load(ROBUST)
+    med: dict[str, dict] = {}
+    for look in ("real-v4", "real-v5"):
+        med.update(robust["looks"][look]["per_method"])
+
     # ---------------- per-method macros
     for key, stem in [(k, v[0]) for k, v in METHODS.items()] + [
         (k, v[0]) for k, v in FUSION.items()
@@ -134,6 +142,42 @@ def main() -> None:
             macro(f"Pt{stem}{sname}Rten", f"{m['rot10_pct']:.0f}")
             macro(f"Pt{stem}{sname}Ate", f"{1000 * m['ate_pooled_m']:.0f}")
             macro(f"Pt{stem}{sname}Valid", f"{m['pnp_valid_pct']:.0f}")
+        macro(f"Med{stem}Ate", f"{med[key]['ate_median_mm']:.0f}")
+        macro(f"Med{stem}Are", f1(med[key]["are_median_deg"]))
+    union = {
+        k: 1000 * v["overall"]["ate_pooled_m"] for k, v in methods.items() if k.startswith("union:")
+    }
+    rgb_ate = 1000 * methods["rgb"]["overall"]["ate_pooled_m"]
+    macro("UnionAteMin", f"{min(union.values()):.0f}")
+    macro("UnionAteMax", f"{max(union.values()):.0f}")
+    macro("UnionCount", str(len(union)))
+    macro("UnionBelowRgb", str(sum(a < rgb_ate for a in union.values())))
+    macro("UnionRefAte", f"{union['union:ev-ref-s249']:.0f}")
+    macro("RgbAteValid", f"{med['rgb']['ate_mean_valid_mm']:.0f}")
+
+    # ---------------- robustness re-analysis (post hoc): raw error, Cassini + Satty only
+    robust_rows = []
+    for look in ("real-v4", "real-v5"):
+        r = robust["looks"][look]
+        tag = "Four" if look == "real-v4" else "Five"
+        for cmp_id, c in r["primary"].items():
+            if not c["primary"]:
+                ident = tag + (cid(cmp_id) if cmp_id[0] == "R" else "S" + WORD[cmp_id[1:]])
+                for variant, vname in (("raw", "Raw"), ("no_soho", "Nosoho")):
+                    cv = r[variant][cmp_id]
+                    macro(f"Rob{vname}{ident}", sgn(cv["diff_deg"]))
+                    macro(f"Rob{vname}{ident}P", pval(cv["p_boot"]))
+                continue
+            row = [cmp_id]
+            for variant, vname in (("primary", "Pre"), ("raw", "Raw"), ("no_soho", "Nosoho")):
+                cv = r[variant][cmp_id]
+                macro(f"Rob{vname}{cid(cmp_id)}", sgn(cv["diff_deg"]))
+                macro(f"Rob{vname}{cid(cmp_id)}P", pval(cv["p_holm"]))
+                cell = f"{sgn(cv['diff_deg'])} ({pval(cv['p_holm']).replace('<', '$<$')})"
+                if cv["p_holm"] < 0.05:
+                    cell = rf"\textbf{{{cell}}}"
+                row.append(cell)
+            robust_rows.append(row)
     seeds: dict[str, list[float]] = {}
     for base, stem in SEEDED.items():
         vals = [methods[f"{base}-s{s}"]["overall"]["are_pooled_deg"] for s in (249, 250, 251)]
@@ -204,9 +248,9 @@ def main() -> None:
     macro("CovGainRtwo", f"{100 * (cover['st2'][0] / cover['st-sat'][0] - 1):.0f}")
     macro("CovGainFull", f"{100 * (cover['tst2'][0] / cover['st-sat'][0] - 1):.0f}")
     acc = v4["pseudo_label_accuracy_post_hoc"]
-    med = [acc[f"{o}:saturation"]["median_px"] for o in ("cassini", "satty", "soho")]
-    macro("PseudoMedMin", f1(min(med)))
-    macro("PseudoMedMax", f1(max(med)))
+    pmed = [acc[f"{o}:saturation"]["median_px"] for o in ("cassini", "satty", "soho")]
+    macro("PseudoMedMin", f1(min(pmed)))
+    macro("PseudoMedMax", f1(max(pmed)))
     for mode, stem in (("none", "Nomask"), ("random", "Rand")):
         m2 = [acc[f"{o}:{mode}"]["median_px"] for o in ("cassini", "satty", "soho")]
         macro(f"PseudoMed{stem}Min", f1(min(m2)))
@@ -224,7 +268,9 @@ def main() -> None:
             f1(lm["are_pooled_deg"]),
             f1(o["are_raw_pooled_deg"]),
             f"{o['rot10_pct']:.0f}",
+            f1(med[key]["are_median_deg"]),
             f"{1000 * o['ate_pooled_m']:.0f}",
+            f"{med[key]['ate_median_mm']:.0f}",
         ]
 
     seed_col = {
@@ -235,13 +281,13 @@ def main() -> None:
     lines = []
     event_keys = [k for k in METHODS if k != "rgb"]
     best = {
-        i: min(float(cells(k)[i]) for k in event_keys) for i in range(4)
-    }  # best event-only rotation per column
+        i: min(float(cells(k)[i]) for k in event_keys) for i in (0, 1, 2, 3, 5, 7)
+    }  # best event-only value per error column
     for key, (_, label, _) in METHODS.items():
         row = cells(key)
         if key != "rgb":
             row = [
-                rf"\textbf{{{v}}}" if i < 4 and float(v) == best[i] else v
+                rf"\textbf{{{v}}}" if i in best and float(v) == best[i] else v
                 for i, v in enumerate(row)
             ]
         sc = "--"
@@ -253,16 +299,25 @@ def main() -> None:
             line = r"\rowcolor{memc!12}" + line
         lines.append(line)
         if key == "rgb":
-            lines.append(r"\midrule \multicolumn{8}{@{}l}{\emph{Event only}} \\")
+            lines.append(r"\midrule \multicolumn{10}{@{}l}{\emph{Event only}} \\")
         if key == "ev-dann-s249":
-            lines.append(r"\cmidrule(l){1-8}")
-    lines.append(r"\midrule \multicolumn{8}{@{}l}{\emph{RGB + event, fused at test time}} \\")
+            lines.append(r"\cmidrule(l){1-10}")
+    lines.append(r"\midrule \multicolumn{10}{@{}l}{\emph{RGB + event, fused at test time}} \\")
     for key, (_, label) in FUSION.items():
         student = "self-trained" if "st-sat" in key else "memory + round 2"
         lines.append(f"{label}, {student} & " + " & ".join(cells(key)) + " & -- \\\\")
     (OUT / "tab_selftrain.tex").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    labels = {k: v.split("  ", 1)[1] for k, v in CONTRAST_LABELS.items()}
+    (OUT / "tab_robust.tex").write_text(
+        "".join(
+            f"{r[0]} & {labels[r[0]]} & {r[1]} & {r[2]} & {r[3]} \\\\\n"
+            + (r"\midrule" + "\n" if r[0] == "H7" else "")
+            for r in robust_rows
+        ),
+        encoding="utf-8",
+    )
 
-    progress_figure(methods, seeds)
+    progress_figure(methods, med)
     contrast_figure(comps)
     if args.memory_panel:
         memory_panel()
@@ -282,18 +337,22 @@ def _style(ax: plt.Axes) -> None:
 
 
 def ax_max(metric: str) -> float:
-    return 900.0 if metric == "ate_pooled_m" else 135.0
+    return 900.0 if metric == "ate_median_mm" else 135.0
 
 
-def progress_figure(methods: dict[str, dict], seeds: dict[str, list[float]]) -> None:
-    """Event-only rotation error per slice, synthetic-only to full method; RGB as reference."""
+def progress_figure(methods: dict[str, dict], med: dict[str, dict]) -> None:
+    """Event-only rotation error per slice and median translation error; RGB as reference."""
+
+    def val(key: str, sub: str, metric: str) -> float:
+        return med[key][metric] if metric == "ate_median_mm" else methods[key][sub][metric]
+
     rows = [k for k in METHODS if k != "rgb"]
     seed_keys = {"ev-ref-s249": "ev-ref", "ev-st-sat-s249": "ev-st-sat", "ev-tst2-s249": "ev-tst2"}
     panels = [
         ("overall", "All frames", "are_pooled_deg", 1.0),
         ("harsh", "Harsh lighting", "are_pooled_deg", 1.0),
         ("low_motion", "Low motion", "are_pooled_deg", 1.0),
-        ("overall", "Translation, all frames", "ate_pooled_m", 1000.0),
+        ("overall", "Median translation error", "ate_median_mm", 1.0),
     ]
     fig, axes = plt.subplots(
         1, 4, figsize=(7.16, 2.55), sharey=True, gridspec_kw={"width_ratios": [1, 1, 1, 1]}
@@ -302,19 +361,19 @@ def progress_figure(methods: dict[str, dict], seeds: dict[str, list[float]]) -> 
     for ax, (sub, title, metric, scale) in zip(axes, panels, strict=True):
         for y, key in zip(ys, rows, strict=True):
             colour = METHODS[key][2]
-            v = methods[key][sub][metric] * scale
+            v = val(key, sub, metric) * scale
             ax.barh(y, v, height=0.62, color=colour, alpha=0.22, lw=0)
             ax.plot([v, v], [y - 0.31, y + 0.31], color=colour, lw=1.6, solid_capstyle="butt")
             if key in seed_keys:
                 base = seed_keys[key]
                 for s, mk in zip((250, 251), ("o", "s"), strict=True):
-                    sv = methods[f"{base}-s{s}"][sub][metric] * scale
+                    sv = val(f"{base}-s{s}", sub, metric) * scale
                     if sv > 0.97 * ax_max(metric):  # off-scale seed: arrow at the edge
                         ax.plot(0.97 * ax_max(metric), y, ">", ms=3, mfc=colour, mec=colour)
                     else:
                         ax.plot(sv, y, mk, ms=2.6, mfc="white", mec=colour, mew=0.7)
             pts = [v] + (
-                [methods[f"{seed_keys[key]}-s{s}"][sub][metric] * scale for s in (250, 251)]
+                [val(f"{seed_keys[key]}-s{s}", sub, metric) * scale for s in (250, 251)]
                 if key in seed_keys
                 else []
             )
@@ -327,14 +386,14 @@ def progress_figure(methods: dict[str, dict], seeds: dict[str, list[float]]) -> 
                 va="center",
                 color="#333",
             )
-        rgb = methods["rgb"][sub][metric] * scale
+        rgb = val("rgb", sub, metric) * scale
         ax.axvline(rgb, color=DARK, lw=0.9, ls=(0, (3, 2)))
         ax.text(rgb, len(rows) - 0.35, " RGB", fontsize=6, color=DARK, ha="left", va="bottom")
         ax.set_title(title, fontsize=7.5, pad=10)
         ax.set_ylim(-0.6, len(rows) - 0.1)
-        if metric == "ate_pooled_m":
+        if metric == "ate_median_mm":
             ax.set_xlim(0, ax_max(metric))
-            ax.set_xlabel("pooled ATE (mm)", fontsize=7)
+            ax.set_xlabel("median ATE (mm)", fontsize=7)
         else:
             ax.set_xlim(0, ax_max(metric))
             ax.set_xlabel("pooled ARE (°)", fontsize=7)
