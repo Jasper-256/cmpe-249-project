@@ -1,0 +1,605 @@
+{
+  "schema_version": 1,
+  "frozen_at": "2026-11-25T14:20:50.122091+00:00",
+  "git_commit": "ede26524e065db591a9bf21781db9f1520b18fa4",
+  "source_tree_dirty": false,
+  "uv_lock_sha256": "fe742a5ce27445c837714bca804d02a8d13cce0adfd580cd21a4f7d312b661c3",
+  "geometric_selection_sha256": "bbef621cb2155c39b08ca9af6de58f54053ba630cbebd9e9c48dce184a4ab53c",
+  "comparisons_sha256": "8d8237e37b515dac3480066a9e6d2bce001005965eb47f4b352109978b272520",
+  "runs": {
+    "ev-support-s249-cassini": {
+      "run_dir": "outputs/runs/events-v1/ev-support-s249-cassini",
+      "matrix": "configs\\experiments\\events_v1.yaml",
+      "spec": {
+        "modality": "event",
+        "backbone": "hrnet_w18_small_v2.ms_in1k",
+        "fusion": null,
+        "event_representation": "activity_support",
+        "decoder_channels": 64,
+        "clip_slope_init": 5.0
+      },
+      "protocol": "tss",
+      "seed": 249,
+      "selected_epoch": 7,
+      "selection_rule": "minimum synthetic-validation keypoint RMSE (own protocol)",
+      "checkpoint": "checkpoints/events-v1/ev-support-s249-cassini/best.pt",
+      "checkpoint_sha256": "4a20fba3a4df318a12aabd4d750ae3dbce02e7ef19aa4d466d949932fc85529e"
+    },
+    "ev-noise-s249-cassini": {
+      "run_dir": "outputs/runs/events-v1/ev-noise-s249-cassini",
+      "matrix": "configs\\experiments\\events_v1.yaml",
+      "spec": {
+        "modality": "event",
+        "backbone": "hrnet_w18_small_v2.ms_in1k",
+        "fusion": null,
+        "event_representation": "activity",
+        "decoder_channels": 64,
+        "clip_slope_init": 5.0
+      },
+      "protocol": "tss",
+      "seed": 249,
+      "selected_epoch": 7,
+      "selection_rule": "minimum synthetic-validation keypoint RMSE (own protocol)",
+      "checkpoint": "checkpoints/events-v1/ev-noise-s249-cassini/best.pt",
+      "checkpoint_sha256": "40c090bdaa60ed6a54dd2e000687ceec19ef026eefdedfb959a8e2ec10e1b286"
+    },
+    "ev-drop-s249-cassini": {
+      "run_dir": "outputs/runs/events-v1/ev-drop-s249-cassini",
+      "matrix": "configs\\experiments\\events_v1.yaml",
+      "spec": {
+        "modality": "event",
+        "backbone": "hrnet_w18_small_v2.ms_in1k",
+        "fusion": null,
+        "event_representation": "activity",
+        "decoder_channels": 64,
+        "clip_slope_init": 5.0
+      },
+      "protocol": "tss",
+      "seed": 249,
+      "selected_epoch": 8,
+      "selection_rule": "minimum synthetic-validation keypoint RMSE (own protocol)",
+      "checkpoint": "checkpoints/events-v1/ev-drop-s249-cassini/best.pt",
+      "checkpoint_sha256": "5a91db52c3cdbb152b425e3e12462bc9a5ab4c4feb9da36a931ba9084c6f6137"
+    },
+    "ev-support-s249-satty": {
+      "run_dir": "outputs/runs/events-v1/ev-support-s249-satty",
+      "matrix": "configs\\experiments\\events_v1.yaml",
+      "spec": {
+        "modality": "event",
+        "backbone": "hrnet_w18_small_v2.ms_in1k",
+        "fusion": null,
+        "event_representation": "activity_support",
+        "decoder_channels": 64,
+        "clip_slope_init": 5.0
+      },
+      "protocol": "tss",
+      "seed": 249,
+      "selected_epoch": 8,
+      "selection_rule": "minimum synthetic-validation keypoint RMSE (own protocol)",
+      "checkpoint": "checkpoints/events-v1/ev-support-s249-satty/best.pt",
+      "checkpoint_sha256": "796bac216b368ffffd768083decf3f656ce527dce289f3e052623c6834ead8b7"
+    },
+    "ev-noise-s249-satty": {
+      "run_dir": "outputs/runs/events-v1/ev-noise-s249-satty",
+      "matrix": "configs\\experiments\\events_v1.yaml",
+      "spec": {
+        "modality": "event",
+        "backbone": "hrnet_w18_small_v2.ms_in1k",
+        "fusion": null,
+        "event_representation": "activity",
+        "decoder_channels": 64,
+        "clip_slope_init": 5.0
+      },
+      "protocol": "tss",
+      "seed": 249,
+      "selected_epoch": 8,
+      "selection_rule": "minimum synthetic-validation keypoint RMSE (own protocol)",
+      "checkpoint": "checkpoints/events-v1/ev-noise-s249-satty/best.pt",
+      "checkpoint_sha256": "f3f3d6b0a59413293b24c87736bda8c5e8e26dc407ee2bc6036e8b464c48b20d"
+    },
+    "ev-drop-s249-satty": {
+      "run_dir": "outputs/runs/events-v1/ev-drop-s249-satty",
+      "matrix": "configs\\experiments\\events_v1.yaml",
+      "spec": {
+        "modality": "event",
+        "backbone": "hrnet_w18_small_v2.ms_in1k",
+        "fusion": null,
+        "event_representation": "activity",
+        "decoder_channels": 64,
+        "clip_slope_init": 5.0
+      },
+      "protocol": "tss",
+      "seed": 249,
+      "selected_epoch": 8,
+      "selection_rule": "minimum synthetic-validation keypoint RMSE (own protocol)",
+      "checkpoint": "checkpoints/events-v1/ev-drop-s249-satty/best.pt",
+      "checkpoint_sha256": "c9b229f2179cd0dab55539be5d4810e52f02026764c227082ae5336cfabacc88"
+    },
+    "ev-support-s249-soho": {
+      "run_dir": "outputs/runs/events-v1/ev-support-s249-soho",
+      "matrix": "configs\\experiments\\events_v1.yaml",
+      "spec": {
+        "modality": "event",
+        "backbone": "hrnet_w18_small_v2.ms_in1k",
+        "fusion": null,
+        "event_representation": "activity_support",
+        "decoder_channels": 64,
+        "clip_slope_init": 5.0
+      },
+      "protocol": "tss",
+      "seed": 249,
+      "selected_epoch": 8,
+      "selection_rule": "minimum synthetic-validation keypoint RMSE (own protocol)",
+      "checkpoint": "checkpoints/events-v1/ev-support-s249-soho/best.pt",
+      "checkpoint_sha256": "e443f70765e579916788131f2076ba02fc8d88b9b07a405a77a28954b5d58d3e"
+    },
+    "ev-noise-s249-soho": {
+      "run_dir": "outputs/runs/events-v1/ev-noise-s249-soho",
+      "matrix": "configs\\experiments\\events_v1.yaml",
+      "spec": {
+        "modality": "event",
+        "backbone": "hrnet_w18_small_v2.ms_in1k",
+        "fusion": null,
+        "event_representation": "activity",
+        "decoder_channels": 64,
+        "clip_slope_init": 5.0
+      },
+      "protocol": "tss",
+      "seed": 249,
+      "selected_epoch": 8,
+      "selection_rule": "minimum synthetic-validation keypoint RMSE (own protocol)",
+      "checkpoint": "checkpoints/events-v1/ev-noise-s249-soho/best.pt",
+      "checkpoint_sha256": "ce1ae9ebee7e1505cbc5fe42bdf137ec817f745e947681f68c1bc2fbbe15c4b6"
+    },
+    "ev-drop-s249-soho": {
+      "run_dir": "outputs/runs/events-v1/ev-drop-s249-soho",
+      "matrix": "configs\\experiments\\events_v1.yaml",
+      "spec": {
+        "modality": "event",
+        "backbone": "hrnet_w18_small_v2.ms_in1k",
+        "fusion": null,
+        "event_representation": "activity",
+        "decoder_channels": 64,
+        "clip_slope_init": 5.0
+      },
+      "protocol": "tss",
+      "seed": 249,
+      "selected_epoch": 8,
+      "selection_rule": "minimum synthetic-validation keypoint RMSE (own protocol)",
+      "checkpoint": "checkpoints/events-v1/ev-drop-s249-soho/best.pt",
+      "checkpoint_sha256": "58172ec7ed6507f1286899413414922bfdf3f0ac0777db1ef6711c4c66b53e60"
+    },
+    "ev-a0-activity-s250-cassini": {
+      "run_dir": "outputs/runs/events-v1/ev-a0-activity-s250-cassini",
+      "matrix": "configs\\experiments\\events_v1.yaml",
+      "spec": {
+        "modality": "event",
+        "backbone": "hrnet_w18_small_v2.ms_in1k",
+        "fusion": null,
+        "event_representation": "activity",
+        "decoder_channels": 64,
+        "clip_slope_init": 5.0
+      },
+      "protocol": "tss",
+      "seed": 250,
+      "selected_epoch": 8,
+      "selection_rule": "minimum synthetic-validation keypoint RMSE (own protocol)",
+      "checkpoint": "checkpoints/events-v1/ev-a0-activity-s250-cassini/best.pt",
+      "checkpoint_sha256": "9899f048ef5a5b107f84ba4a0534a59c9cecc9ef8b15679455190706704a2642"
+    },
+    "ev-support-s250-cassini": {
+      "run_dir": "outputs/runs/events-v1/ev-support-s250-cassini",
+      "matrix": "configs\\experiments\\events_v1.yaml",
+      "spec": {
+        "modality": "event",
+        "backbone": "hrnet_w18_small_v2.ms_in1k",
+        "fusion": null,
+        "event_representation": "activity_support",
+        "decoder_channels": 64,
+        "clip_slope_init": 5.0
+      },
+      "protocol": "tss",
+      "seed": 250,
+      "selected_epoch": 8,
+      "selection_rule": "minimum synthetic-validation keypoint RMSE (own protocol)",
+      "checkpoint": "checkpoints/events-v1/ev-support-s250-cassini/best.pt",
+      "checkpoint_sha256": "3fa4982393be11c39e16b6ad3a0290a25d49f95fc5cf483d26415baf305d7c5e"
+    },
+    "ev-noise-s250-cassini": {
+      "run_dir": "outputs/runs/events-v1/ev-noise-s250-cassini",
+      "matrix": "configs\\experiments\\events_v1.yaml",
+      "spec": {
+        "modality": "event",
+        "backbone": "hrnet_w18_small_v2.ms_in1k",
+        "fusion": null,
+        "event_representation": "activity",
+        "decoder_channels": 64,
+        "clip_slope_init": 5.0
+      },
+      "protocol": "tss",
+      "seed": 250,
+      "selected_epoch": 8,
+      "selection_rule": "minimum synthetic-validation keypoint RMSE (own protocol)",
+      "checkpoint": "checkpoints/events-v1/ev-noise-s250-cassini/best.pt",
+      "checkpoint_sha256": "670eef0d3f15f6575629388f50bc2d0142c7ee5f6ea2d2080d07c9c10cdecc2b"
+    },
+    "ev-drop-s250-cassini": {
+      "run_dir": "outputs/runs/events-v1/ev-drop-s250-cassini",
+      "matrix": "configs\\experiments\\events_v1.yaml",
+      "spec": {
+        "modality": "event",
+        "backbone": "hrnet_w18_small_v2.ms_in1k",
+        "fusion": null,
+        "event_representation": "activity",
+        "decoder_channels": 64,
+        "clip_slope_init": 5.0
+      },
+      "protocol": "tss",
+      "seed": 250,
+      "selected_epoch": 8,
+      "selection_rule": "minimum synthetic-validation keypoint RMSE (own protocol)",
+      "checkpoint": "checkpoints/events-v1/ev-drop-s250-cassini/best.pt",
+      "checkpoint_sha256": "079cbbc0ee9bb9a808af7346f1aef5e3ea4b2272531dd47b83fb7426b48b724e"
+    },
+    "ev-a0-activity-s250-satty": {
+      "run_dir": "outputs/runs/events-v1/ev-a0-activity-s250-satty",
+      "matrix": "configs\\experiments\\events_v1.yaml",
+      "spec": {
+        "modality": "event",
+        "backbone": "hrnet_w18_small_v2.ms_in1k",
+        "fusion": null,
+        "event_representation": "activity",
+        "decoder_channels": 64,
+        "clip_slope_init": 5.0
+      },
+      "protocol": "tss",
+      "seed": 250,
+      "selected_epoch": 8,
+      "selection_rule": "minimum synthetic-validation keypoint RMSE (own protocol)",
+      "checkpoint": "checkpoints/events-v1/ev-a0-activity-s250-satty/best.pt",
+      "checkpoint_sha256": "5ae2a089a5eb20276cd9cca2f54fd9f4a1def3e621a2b4f3c1887d67cb7fd57e"
+    },
+    "ev-support-s250-satty": {
+      "run_dir": "outputs/runs/events-v1/ev-support-s250-satty",
+      "matrix": "configs\\experiments\\events_v1.yaml",
+      "spec": {
+        "modality": "event",
+        "backbone": "hrnet_w18_small_v2.ms_in1k",
+        "fusion": null,
+        "event_representation": "activity_support",
+        "decoder_channels": 64,
+        "clip_slope_init": 5.0
+      },
+      "protocol": "tss",
+      "seed": 250,
+      "selected_epoch": 8,
+      "selection_rule": "minimum synthetic-validation keypoint RMSE (own protocol)",
+      "checkpoint": "checkpoints/events-v1/ev-support-s250-satty/best.pt",
+      "checkpoint_sha256": "633a1045d1caafb81ecf591014a6de67ca5603414346065490e96857b0b2762f"
+    },
+    "ev-noise-s250-satty": {
+      "run_dir": "outputs/runs/events-v1/ev-noise-s250-satty",
+      "matrix": "configs\\experiments\\events_v1.yaml",
+      "spec": {
+        "modality": "event",
+        "backbone": "hrnet_w18_small_v2.ms_in1k",
+        "fusion": null,
+        "event_representation": "activity",
+        "decoder_channels": 64,
+        "clip_slope_init": 5.0
+      },
+      "protocol": "tss",
+      "seed": 250,
+      "selected_epoch": 8,
+      "selection_rule": "minimum synthetic-validation keypoint RMSE (own protocol)",
+      "checkpoint": "checkpoints/events-v1/ev-noise-s250-satty/best.pt",
+      "checkpoint_sha256": "a0f39881c511eb4a2814eaf2b327cf8c26ddb21467798eac070485a889f93f2b"
+    },
+    "ev-drop-s250-satty": {
+      "run_dir": "outputs/runs/events-v1/ev-drop-s250-satty",
+      "matrix": "configs\\experiments\\events_v1.yaml",
+      "spec": {
+        "modality": "event",
+        "backbone": "hrnet_w18_small_v2.ms_in1k",
+        "fusion": null,
+        "event_representation": "activity",
+        "decoder_channels": 64,
+        "clip_slope_init": 5.0
+      },
+      "protocol": "tss",
+      "seed": 250,
+      "selected_epoch": 8,
+      "selection_rule": "minimum synthetic-validation keypoint RMSE (own protocol)",
+      "checkpoint": "checkpoints/events-v1/ev-drop-s250-satty/best.pt",
+      "checkpoint_sha256": "113753e13e7b96bc90dba0274286e926e2aab141512ad255f877641bab71c53b"
+    },
+    "ev-a0-activity-s250-soho": {
+      "run_dir": "outputs/runs/events-v1/ev-a0-activity-s250-soho",
+      "matrix": "configs\\experiments\\events_v1.yaml",
+      "spec": {
+        "modality": "event",
+        "backbone": "hrnet_w18_small_v2.ms_in1k",
+        "fusion": null,
+        "event_representation": "activity",
+        "decoder_channels": 64,
+        "clip_slope_init": 5.0
+      },
+      "protocol": "tss",
+      "seed": 250,
+      "selected_epoch": 8,
+      "selection_rule": "minimum synthetic-validation keypoint RMSE (own protocol)",
+      "checkpoint": "checkpoints/events-v1/ev-a0-activity-s250-soho/best.pt",
+      "checkpoint_sha256": "9d3787c186a44164bc5ded22e47b3e7f237c9dc40aac486a76c4a10c623740cb"
+    },
+    "ev-support-s250-soho": {
+      "run_dir": "outputs/runs/events-v1/ev-support-s250-soho",
+      "matrix": "configs\\experiments\\events_v1.yaml",
+      "spec": {
+        "modality": "event",
+        "backbone": "hrnet_w18_small_v2.ms_in1k",
+        "fusion": null,
+        "event_representation": "activity_support",
+        "decoder_channels": 64,
+        "clip_slope_init": 5.0
+      },
+      "protocol": "tss",
+      "seed": 250,
+      "selected_epoch": 8,
+      "selection_rule": "minimum synthetic-validation keypoint RMSE (own protocol)",
+      "checkpoint": "checkpoints/events-v1/ev-support-s250-soho/best.pt",
+      "checkpoint_sha256": "6cd5c647584c536754f088a3055b6b99c2a7bdf0ee86f8ce5c3a840920ba5b21"
+    },
+    "ev-noise-s250-soho": {
+      "run_dir": "outputs/runs/events-v1/ev-noise-s250-soho",
+      "matrix": "configs\\experiments\\events_v1.yaml",
+      "spec": {
+        "modality": "event",
+        "backbone": "hrnet_w18_small_v2.ms_in1k",
+        "fusion": null,
+        "event_representation": "activity",
+        "decoder_channels": 64,
+        "clip_slope_init": 5.0
+      },
+      "protocol": "tss",
+      "seed": 250,
+      "selected_epoch": 8,
+      "selection_rule": "minimum synthetic-validation keypoint RMSE (own protocol)",
+      "checkpoint": "checkpoints/events-v1/ev-noise-s250-soho/best.pt",
+      "checkpoint_sha256": "0e644f30d97745b00da7c02f91942c958d131ea23925b2e1c81ff08532b2e616"
+    },
+    "ev-drop-s250-soho": {
+      "run_dir": "outputs/runs/events-v1/ev-drop-s250-soho",
+      "matrix": "configs\\experiments\\events_v1.yaml",
+      "spec": {
+        "modality": "event",
+        "backbone": "hrnet_w18_small_v2.ms_in1k",
+        "fusion": null,
+        "event_representation": "activity",
+        "decoder_channels": 64,
+        "clip_slope_init": 5.0
+      },
+      "protocol": "tss",
+      "seed": 250,
+      "selected_epoch": 8,
+      "selection_rule": "minimum synthetic-validation keypoint RMSE (own protocol)",
+      "checkpoint": "checkpoints/events-v1/ev-drop-s250-soho/best.pt",
+      "checkpoint_sha256": "1769fa9479ad78712db1a00994801ac73de946149f455c387932e8b3c614ea8b"
+    },
+    "ev-a0-activity-s251-cassini": {
+      "run_dir": "outputs/runs/events-v1/ev-a0-activity-s251-cassini",
+      "matrix": "configs\\experiments\\events_v1.yaml",
+      "spec": {
+        "modality": "event",
+        "backbone": "hrnet_w18_small_v2.ms_in1k",
+        "fusion": null,
+        "event_representation": "activity",
+        "decoder_channels": 64,
+        "clip_slope_init": 5.0
+      },
+      "protocol": "tss",
+      "seed": 251,
+      "selected_epoch": 8,
+      "selection_rule": "minimum synthetic-validation keypoint RMSE (own protocol)",
+      "checkpoint": "checkpoints/events-v1/ev-a0-activity-s251-cassini/best.pt",
+      "checkpoint_sha256": "f8cf922994cd45887890b44c5c9d47fa83cb25acb09f20603664be8a9421768a"
+    },
+    "ev-support-s251-cassini": {
+      "run_dir": "outputs/runs/events-v1/ev-support-s251-cassini",
+      "matrix": "configs\\experiments\\events_v1.yaml",
+      "spec": {
+        "modality": "event",
+        "backbone": "hrnet_w18_small_v2.ms_in1k",
+        "fusion": null,
+        "event_representation": "activity_support",
+        "decoder_channels": 64,
+        "clip_slope_init": 5.0
+      },
+      "protocol": "tss",
+      "seed": 251,
+      "selected_epoch": 8,
+      "selection_rule": "minimum synthetic-validation keypoint RMSE (own protocol)",
+      "checkpoint": "checkpoints/events-v1/ev-support-s251-cassini/best.pt",
+      "checkpoint_sha256": "27166feef26c05147cdd0fe48ef9c727b888f07160d7955f517bf1a40b6a7787"
+    },
+    "ev-noise-s251-cassini": {
+      "run_dir": "outputs/runs/events-v1/ev-noise-s251-cassini",
+      "matrix": "configs\\experiments\\events_v1.yaml",
+      "spec": {
+        "modality": "event",
+        "backbone": "hrnet_w18_small_v2.ms_in1k",
+        "fusion": null,
+        "event_representation": "activity",
+        "decoder_channels": 64,
+        "clip_slope_init": 5.0
+      },
+      "protocol": "tss",
+      "seed": 251,
+      "selected_epoch": 8,
+      "selection_rule": "minimum synthetic-validation keypoint RMSE (own protocol)",
+      "checkpoint": "checkpoints/events-v1/ev-noise-s251-cassini/best.pt",
+      "checkpoint_sha256": "4147dff6a69da504f34f5ffb1926deb8b71d92fe213b916c237f4dcc555c4e67"
+    },
+    "ev-drop-s251-cassini": {
+      "run_dir": "outputs/runs/events-v1/ev-drop-s251-cassini",
+      "matrix": "configs\\experiments\\events_v1.yaml",
+      "spec": {
+        "modality": "event",
+        "backbone": "hrnet_w18_small_v2.ms_in1k",
+        "fusion": null,
+        "event_representation": "activity",
+        "decoder_channels": 64,
+        "clip_slope_init": 5.0
+      },
+      "protocol": "tss",
+      "seed": 251,
+      "selected_epoch": 8,
+      "selection_rule": "minimum synthetic-validation keypoint RMSE (own protocol)",
+      "checkpoint": "checkpoints/events-v1/ev-drop-s251-cassini/best.pt",
+      "checkpoint_sha256": "7d9b4d36a0429960180c8b2f2c817b1a198e060221c1ac43e2cd6c4e5bb5715b"
+    },
+    "ev-a0-activity-s251-satty": {
+      "run_dir": "outputs/runs/events-v1/ev-a0-activity-s251-satty",
+      "matrix": "configs\\experiments\\events_v1.yaml",
+      "spec": {
+        "modality": "event",
+        "backbone": "hrnet_w18_small_v2.ms_in1k",
+        "fusion": null,
+        "event_representation": "activity",
+        "decoder_channels": 64,
+        "clip_slope_init": 5.0
+      },
+      "protocol": "tss",
+      "seed": 251,
+      "selected_epoch": 8,
+      "selection_rule": "minimum synthetic-validation keypoint RMSE (own protocol)",
+      "checkpoint": "checkpoints/events-v1/ev-a0-activity-s251-satty/best.pt",
+      "checkpoint_sha256": "75ec4d0f279165a37d89278196c8067629f5780216bf200ab2c12bd21d817f3a"
+    },
+    "ev-support-s251-satty": {
+      "run_dir": "outputs/runs/events-v1/ev-support-s251-satty",
+      "matrix": "configs\\experiments\\events_v1.yaml",
+      "spec": {
+        "modality": "event",
+        "backbone": "hrnet_w18_small_v2.ms_in1k",
+        "fusion": null,
+        "event_representation": "activity_support",
+        "decoder_channels": 64,
+        "clip_slope_init": 5.0
+      },
+      "protocol": "tss",
+      "seed": 251,
+      "selected_epoch": 8,
+      "selection_rule": "minimum synthetic-validation keypoint RMSE (own protocol)",
+      "checkpoint": "checkpoints/events-v1/ev-support-s251-satty/best.pt",
+      "checkpoint_sha256": "4c0e51b83d9821d00e4c66d3c8ab471e04050b008ee154ed1840f95ebba61cda"
+    },
+    "ev-noise-s251-satty": {
+      "run_dir": "outputs/runs/events-v1/ev-noise-s251-satty",
+      "matrix": "configs\\experiments\\events_v1.yaml",
+      "spec": {
+        "modality": "event",
+        "backbone": "hrnet_w18_small_v2.ms_in1k",
+        "fusion": null,
+        "event_representation": "activity",
+        "decoder_channels": 64,
+        "clip_slope_init": 5.0
+      },
+      "protocol": "tss",
+      "seed": 251,
+      "selected_epoch": 8,
+      "selection_rule": "minimum synthetic-validation keypoint RMSE (own protocol)",
+      "checkpoint": "checkpoints/events-v1/ev-noise-s251-satty/best.pt",
+      "checkpoint_sha256": "d39295739dc18e58fdaa5b6e26c142b0c0cdf2320128267d1f66d3f289e19fed"
+    },
+    "ev-drop-s251-satty": {
+      "run_dir": "outputs/runs/events-v1/ev-drop-s251-satty",
+      "matrix": "configs\\experiments\\events_v1.yaml",
+      "spec": {
+        "modality": "event",
+        "backbone": "hrnet_w18_small_v2.ms_in1k",
+        "fusion": null,
+        "event_representation": "activity",
+        "decoder_channels": 64,
+        "clip_slope_init": 5.0
+      },
+      "protocol": "tss",
+      "seed": 251,
+      "selected_epoch": 8,
+      "selection_rule": "minimum synthetic-validation keypoint RMSE (own protocol)",
+      "checkpoint": "checkpoints/events-v1/ev-drop-s251-satty/best.pt",
+      "checkpoint_sha256": "ba7b3c0c408667b1e3ef97ddc22f31bc55654bf88a5d308e3b4701dfd48ebec1"
+    },
+    "ev-a0-activity-s251-soho": {
+      "run_dir": "outputs/runs/events-v1/ev-a0-activity-s251-soho",
+      "matrix": "configs\\experiments\\events_v1.yaml",
+      "spec": {
+        "modality": "event",
+        "backbone": "hrnet_w18_small_v2.ms_in1k",
+        "fusion": null,
+        "event_representation": "activity",
+        "decoder_channels": 64,
+        "clip_slope_init": 5.0
+      },
+      "protocol": "tss",
+      "seed": 251,
+      "selected_epoch": 8,
+      "selection_rule": "minimum synthetic-validation keypoint RMSE (own protocol)",
+      "checkpoint": "checkpoints/events-v1/ev-a0-activity-s251-soho/best.pt",
+      "checkpoint_sha256": "b0c6786e230e25e69138fc84ae2533279eca3c68b874022c15450f317be775b1"
+    },
+    "ev-support-s251-soho": {
+      "run_dir": "outputs/runs/events-v1/ev-support-s251-soho",
+      "matrix": "configs\\experiments\\events_v1.yaml",
+      "spec": {
+        "modality": "event",
+        "backbone": "hrnet_w18_small_v2.ms_in1k",
+        "fusion": null,
+        "event_representation": "activity_support",
+        "decoder_channels": 64,
+        "clip_slope_init": 5.0
+      },
+      "protocol": "tss",
+      "seed": 251,
+      "selected_epoch": 8,
+      "selection_rule": "minimum synthetic-validation keypoint RMSE (own protocol)",
+      "checkpoint": "checkpoints/events-v1/ev-support-s251-soho/best.pt",
+      "checkpoint_sha256": "527cdcbb8f213f09f198d554fed1c4b555b2520683aeb25b3c172822189650aa"
+    },
+    "ev-noise-s251-soho": {
+      "run_dir": "outputs/runs/events-v1/ev-noise-s251-soho",
+      "matrix": "configs\\experiments\\events_v1.yaml",
+      "spec": {
+        "modality": "event",
+        "backbone": "hrnet_w18_small_v2.ms_in1k",
+        "fusion": null,
+        "event_representation": "activity",
+        "decoder_channels": 64,
+        "clip_slope_init": 5.0
+      },
+      "protocol": "tss",
+      "seed": 251,
+      "selected_epoch": 8,
+      "selection_rule": "minimum synthetic-validation keypoint RMSE (own protocol)",
+      "checkpoint": "checkpoints/events-v1/ev-noise-s251-soho/best.pt",
+      "checkpoint_sha256": "6704c6bb5b55ec4b13a22abcf10f6c02e063714ade7cdbd8c746edc1b3a3019a"
+    },
+    "ev-drop-s251-soho": {
+      "run_dir": "outputs/runs/events-v1/ev-drop-s251-soho",
+      "matrix": "configs\\experiments\\events_v1.yaml",
+      "spec": {
+        "modality": "event",
+        "backbone": "hrnet_w18_small_v2.ms_in1k",
+        "fusion": null,
+        "event_representation": "activity",
+        "decoder_channels": 64,
+        "clip_slope_init": 5.0
+      },
+      "protocol": "tss",
+      "seed": 251,
+      "selected_epoch": 8,
+      "selection_rule": "minimum synthetic-validation keypoint RMSE (own protocol)",
+      "checkpoint": "checkpoints/events-v1/ev-drop-s251-soho/best.pt",
+      "checkpoint_sha256": "f7927e5b1ae11ce8a95dc5e97ce4ebaf7f44611ef23f5ffef5d4bb92ffca480e"
+    }
+  }
+}

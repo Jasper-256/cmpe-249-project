@@ -1,0 +1,27 @@
+# Real-test comparisons for the events-v1 study (written 2026-11-24, before any
+# events-v1 checkpoint is evaluated on real data; see docs/real-v3-preregistration.md).
+# Candidate minus baseline; negative = better. Each arm is compared with the
+# event-only reference trained with the same seed. The seed-249 reference is the
+# round-2 run s2r-u-event-activity: its existing real-v2 predictions are copied
+# into outputs/real-v3 unchanged, so it is not evaluated again.
+# This is the third look at the real FRESH sequences (main_v1, sim2real-v1, events-v1).
+holm_family:
+  - "ev-support-s249|s2r-u-event-activity"
+  - "ev-support-s250|ev-a0-activity-s250"
+  - "ev-support-s251|ev-a0-activity-s251"
+  - "ev-noise-s249|s2r-u-event-activity"
+  - "ev-noise-s250|ev-a0-activity-s250"
+  - "ev-noise-s251|ev-a0-activity-s251"
+  - "ev-drop-s249|s2r-u-event-activity"
+  - "ev-drop-s250|ev-a0-activity-s250"
+  - "ev-drop-s251|ev-a0-activity-s251"
+comparisons:
+  - {candidate: ev-support-s249, baseline: s2r-u-event-activity, question: "support filter vs reference, seed 249"}
+  - {candidate: ev-support-s250, baseline: ev-a0-activity-s250, question: "support filter vs reference, seed 250"}
+  - {candidate: ev-support-s251, baseline: ev-a0-activity-s251, question: "support filter vs reference, seed 251"}
+  - {candidate: ev-noise-s249, baseline: s2r-u-event-activity, question: "native noise vs reference, seed 249"}
+  - {candidate: ev-noise-s250, baseline: ev-a0-activity-s250, question: "native noise vs reference, seed 250"}
+  - {candidate: ev-noise-s251, baseline: ev-a0-activity-s251, question: "native noise vs reference, seed 251"}
+  - {candidate: ev-drop-s249, baseline: s2r-u-event-activity, question: "event dropout vs reference, seed 249"}
+  - {candidate: ev-drop-s250, baseline: ev-a0-activity-s250, question: "event dropout vs reference, seed 250"}
+  - {candidate: ev-drop-s251, baseline: ev-a0-activity-s251, question: "event dropout vs reference, seed 251"}

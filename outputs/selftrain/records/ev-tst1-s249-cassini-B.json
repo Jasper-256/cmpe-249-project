@@ -1,0 +1,48 @@
+{
+  "name": "ev-tst1-s249-cassini-B",
+  "arm": "tst1",
+  "mode": "saturation",
+  "temporal": true,
+  "round2_source": null,
+  "seed": 249,
+  "object": "cassini",
+  "fold": "B",
+  "pseudo": {
+    "frames": 1283.0,
+    "accepted": 1038.0,
+    "accepted_fraction": 0.809041309431021,
+    "discarded_keypoint_fraction": 0.20801939897808955,
+    "saturation_rate": 0.20801939897808955
+  },
+  "accepted_adapt_frames": 1038,
+  "init_checkpoint": "checkpoints\\events-v1\\ev-noise-s249-cassini\\best.pt",
+  "init_checkpoint_sha256": "40c090bdaa60ed6a54dd2e000687ceec19ef026eefdedfb959a8e2ec10e1b286",
+  "git_commit": "969b6b6d45e1d2790061cfc091412da174dba56e",
+  "spec": {
+    "modality": "event",
+    "backbone": "hrnet_w18_small_v2.ms_in1k",
+    "fusion": null,
+    "event_representation": "temporal",
+    "decoder_channels": 64,
+    "clip_slope_init": 5.0
+  },
+  "settings": {
+    "epochs": 6,
+    "lr": 0.0002,
+    "weight_decay": 0.0001,
+    "batch": 16,
+    "warmup": 50,
+    "real_augment": "sim2real-v1",
+    "syn_augment": "sim2real-v1-native-noise",
+    "pseudo_config": {
+      "clip_threshold": 0.5,
+      "ransac_threshold_px": 4.0,
+      "min_inlier_fraction": 0.6,
+      "random_seed": 249
+    }
+  },
+  "trained": true,
+  "steps": 384,
+  "final_loss_mean_last100": 0.0007022385264281183,
+  "elapsed_seconds": 454.4867159000132
+}
