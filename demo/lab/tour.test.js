@@ -2,7 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { duration, tourFrame } from './src/choreography.js';
-import { steps, stepAt } from './src/steps.js';
+import { eventComparison } from './src/event-comparison.js';
+import { chapterStarts, steps, stepAt } from './src/steps.js';
 import { pairs, ranking, offsetPoint, crafts, value } from './src/metrics.js';
 
 const cues = JSON.parse(readFileSync(new URL('./src/narration.json', import.meta.url), 'utf8'));
@@ -24,13 +25,11 @@ test('each spoken cue opens on the matching live experiment or measured comparis
     2,
     3,
     3,
-    3,
     'study',
     'sim',
     'real',
-    'events',
+    'augmentation',
     'training',
-    'takeaway',
   ]);
   assert.ok(duration <= 120);
   assert.ok(cues.every(([t], i) => t < duration && t > (cues[i - 1]?.[0] ?? 0)));
@@ -44,7 +43,8 @@ test('a seek reproduces the same camera and settings, including the event-camera
   assert.equal(tourFrame(45).settings.bypass, true);
   assert.equal(tourFrame(50).settings.bypass, false);
   assert.ok(tourFrame(70).settings.noise > 0);
-  assert.equal(tourFrame(74).settings.noise, 0);
+  assert.equal(tourFrame(71.99).settings.noise, 42);
+  assert.equal(tourFrame(72).chart, 'study');
 });
 
 test('all frames stay inside the interactive control ranges', () => {
@@ -58,21 +58,23 @@ test('all frames stay inside the interactive control ranges', () => {
   }
 });
 
-test('manual Next, timed playback and seeking all use the same 18 boundaries', () => {
-  assert.equal(steps.length, 18);
+test('manual Next, timed playback and seeking all use the same 16 boundaries', () => {
+  assert.equal(steps.length, 16);
   assert.equal(steps[0].start, 0);
   for (const [i, { start, label, prompt }] of steps.entries()) {
     assert.ok(label);
     assert.equal(stepAt(start), i);
     assert.equal(stepAt((steps[i + 1]?.start ?? duration) - 0.001), i);
     const f = tourFrame(start);
-    if (i < 12) {
+    if (i < 11) {
       assert.ok(prompt);
       assert.equal(f.mode, Math.floor(i / 3));
       assert.equal(f.chart, null);
     } else assert.ok(f.chart);
   }
-  assert.equal(stepAt(duration), 17);
+  assert.deepEqual(chapterStarts.map((i) => steps[i].label),
+    ['Docking with SOHO', 'Event camera', 'Equal weights', 'Pose solver', 'Experiment']);
+  assert.equal(stepAt(duration), 15);
   assert.equal(tourFrame(14).settings.grid, true);
   assert.equal(tourFrame(55).settings.weights, true);
 });
@@ -115,4 +117,36 @@ test('illustrated landmark offsets preserve radius and encode the measured angle
         assert.ok(Math.abs(actual - angle) < 1e-9);
       }
     }
+});
+
+test('numbered script and walkthrough follow the spoken cues and timings', () => {
+  const script = readFileSync(new URL('./Script.md', import.meta.url), 'utf8');
+  const guide = readFileSync(new URL('./Walkthrough.md', import.meta.url), 'utf8');
+  const sections = script.trim().split(/^## /m).slice(1);
+  const table = guide.split('\n').filter((line) => /^\| \d+ \|/.test(line));
+  assert.equal(sections.length, steps.length);
+  assert.equal(table.length, steps.length);
+  for (const [i, [time, speech]] of cues.entries()) {
+    const line = speech.replace('Soho', 'SOHO');
+    const seconds = Math.round(time);
+    const clock = Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0');
+    assert.equal(sections[i].trim(), (i + 1) + '. ' + steps[i].label + '\n\n' + line);
+    const cells = table[i].split('|').map((text) => text.trim());
+    assert.deepEqual([cells[1], cells[2], cells[4]], [String(i + 1), clock, line]);
+  }
+});
+
+test('event audit shows pooled medians and switches examples without changing measurements', () => {
+  const readings = (target, sample, isolated) =>
+    [...eventComparison(target, sample, isolated).main.matchAll(/<strong>([^<]+)<\/strong>/g)]
+      .map((match) => match[1]);
+  assert.deepEqual(readings('', 1, false), ['36.7×', '2.6×', '1.9×']);
+  assert.deepEqual(readings('', 1, true), ['5%', '48%', '9%']);
+  assert.deepEqual(readings('SOHO', 0, false), ['50.9×', '3.0×', '2.0×']);
+  for (const craft of crafts) {
+    assert.deepEqual(readings(craft, 0, false), readings(craft, 1, false));
+    assert.notEqual(eventComparison(craft, 0, false).main, eventComparison(craft, 1, false).main);
+  }
+  assert.deepEqual([93, 98, 103].map((t) => tourFrame(t).focus), ['synthetic', 'augmented', 'lab']);
+  assert.equal(tourFrame(duration).chart, 'training');
 });

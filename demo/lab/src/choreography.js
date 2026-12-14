@@ -1,6 +1,9 @@
+import { chapterStarts, steps, stepAt } from './steps.js';
+
 // Absolute camera offsets from each model's home view. The audio clock also drives
 // the controls, so a seek or a slow frame cannot put the script ahead of the scene.
-export const duration = 118;
+export const duration = 114;
+const resultsStart = chapterStarts.at(-1);
 const smooth = (t, a, b) => {
   const u = Math.min(1, Math.max(0, (t - a) / (b - a)));
   return u * u * (3 - 2 * u);
@@ -52,26 +55,20 @@ export function tourFrame(t) {
     frame.settings.position = Math.round(52 * Math.sin((t - 40) * 0.45));
     frame.focus = t < 47.2 ? 'action' : 'readout';
     frame.settings.weights = t >= 53.85;
-  } else if (t < 76) {
+  } else if (t < steps[resultsStart].start) {
     frame.mode = 3;
     frame.craft = 'Cassini';
-    frame.yaw = -0.57 + 0.69 * smooth(t, 59.6, 65.7) - 0.21 * smooth(t, 73.9, 76);
+    frame.yaw = -0.57 + 0.69 * smooth(t, 59.6, 65.7);
     frame.pitch = -0.16 + 0.18 * smooth(t, 59.6, 65.7);
-    frame.settings.noise = Math.round(42 * (smooth(t, 66.6, 69.9) - smooth(t, 72, 73.5)));
+    frame.settings.noise = Math.round(42 * smooth(t, 66.6, 69.9));
     frame.focus = t < 66.5 ? 'map' : t < 69 ? 'noise' : 'readout';
   } else {
-    frame.chart =
-      t < 82.8
-        ? 'study'
-        : t < 90
-          ? 'sim'
-          : t < 96.2
-            ? 'real'
-            : t < 104
-              ? 'events'
-              : t < 111.5
-                ? 'training'
-                : 'takeaway';
+    const index = stepAt(t);
+    frame.chart = ['study', 'sim', 'real', 'augmentation', 'training'][index - resultsStart];
+    if (frame.chart === 'augmentation') {
+      const elapsed = t - steps[index].start;
+      frame.focus = elapsed < 4.8 ? 'synthetic' : elapsed < 9.8 ? 'augmented' : 'lab';
+    }
   }
   return frame;
 }

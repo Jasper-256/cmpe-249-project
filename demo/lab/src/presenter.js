@@ -10,6 +10,7 @@ export function presenter(open) {
     video.srcObject?.getTracks().forEach((track) => track.stop());
     video.srcObject = null;
     box.hidden = true;
+    document.body.classList.remove('camera-on');
     button.setAttribute('aria-pressed', 'false');
     button.title = button.ariaLabel = 'Presenter camera';
   }
@@ -64,6 +65,7 @@ export function presenter(open) {
           return;
         }
         box.hidden = false;
+        document.body.classList.add('camera-on');
         button.setAttribute('aria-pressed', 'true');
         button.title = button.ariaLabel = 'Turn off camera';
         dialog.close();

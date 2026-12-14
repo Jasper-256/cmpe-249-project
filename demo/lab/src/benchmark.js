@@ -1,3 +1,5 @@
+import { eventComparison } from './event-comparison.js';
+import examples from './event-examples.png';
 import results from './results.json' with { type: 'json' };
 import { crafts, degree, method, pairs, ranking, shortName, value } from './metrics.js';
 import { paintGroup } from './plates.js';
@@ -20,33 +22,12 @@ const plate = (name, score, id, selected = false) =>
     <canvas data-angle="${score}"></canvas>
     <span>${name}</span><b>${degree(score)}</b></button>`;
 
-function flow(selected) {
-  const sim = ranking('sim'),
-    real = ranking('real');
-  const link = (row, i) => {
-    const j = real.indexOf(row),
-      y = 10 + i * 20,
-      end = 10 + j * 20;
-    return `<path d="M0,${y} C45,${y} 55,${end} 100,${end}" vector-effect="non-scaling-stroke"
-      class="${row === selected ? 'lit' : ''}" data-id="${results.indexOf(row)}"/>`;
-  };
-  const column = (rows, key) =>
-    `<div class="places">${rows
-      .map(
-        (row, i) =>
-          `<button data-id="${results.indexOf(row)}" aria-pressed="${selected === row}">
-      <small>${i + 1}</small><span>${label(row)}</span><b>${degree(row[key])}</b></button>`,
-      )
-      .join('')}</div>`;
-  return `<div class="flow"><h3>Simulated glare</h3><h3>Real sequences</h3>
-    ${column(sim, 'sim')}<svg preserveAspectRatio="none" viewBox="0 0 100 220" aria-hidden="true">${sim.map(link).join('')}</svg>${column(real, 'real')}</div>`;
-}
-
 export function createBenchmark(sim, icon) {
   const stage = $('benchmark'),
     side = $('tourResults');
   let key, target, focus, selected, reference, dirty, moving, yaw, pitch, previous, phase, split;
-  let drag = null;
+  stage.style.setProperty('--examples', `url('${examples}')`);
+  let drag = null, sample, isolated;
   const score = (r, k = key) => value(r, k, target);
   const filter =
     () => `<div class="filter" role="group" aria-label="Filter measured results by spacecraft">
@@ -60,7 +41,7 @@ export function createBenchmark(sim, icon) {
       heading = '';
     const fleet = key === 'sim' || key === 'real';
     const study = key === 'study',
-      takeaway = key === 'takeaway';
+      augmentation = key === 'augmentation';
     const overlay = key === 'training' && !split;
     if (study) {
       title = 'Three spacecraft';
@@ -109,71 +90,33 @@ export function createBenchmark(sim, icon) {
         .join('')}</div>`;
       main = `<div class="fleet ${focus ? 'solo' : 'grid'}">${shown.map((r) => plate(label(r), score(r), results.indexOf(r), r === best)).join('')}</div>`;
       hint = focus ? 'Click to see all methods' : 'Click to enlarge';
-    } else if (takeaway) {
-      title = 'The ranking flips';
-      heading = 'Mean rotation error · lower is better';
-      note = 'RGB alone beat every fusion method on the real test. Glare tells us when RGB struggles.';
-      const best = ranking('real')[0];
-      details =
-        `<div class="trace"><b>${shortName(selected)}</b><div>
-        #${ranking('sim').indexOf(selected) + 1} in simulation ${icon('arrow', 15)} #${ranking('real').indexOf(selected) + 1} in the lab</div></div>
-        <p>Best on real data · ${best.name}</p>` +
-        stat(degree(best.real), 'mean rotation error') +
-        stat(best.success.toFixed(1) + '%', 'within both 10° and 10 mm');
-      main = flow(selected);
-      hint = 'Select a method to trace its change in rank. Ranks use unrounded errors.';
+    } else if (augmentation) {
+      ({ title, heading, note, details, main, hint } = eventComparison(target, sample, isolated));
     } else {
-      const training = key === 'training';
-      let data;
-      if (training) {
-        const pair = pairs.find((p) => p.augmented === selected);
-        data = [
-          ['Without glare', score(pair.clean, 'real')],
-          ['With glare', score(selected, 'real')],
-        ];
-        title = 'Glare training';
-        heading = 'Real test · ' + selected.name;
-        note =
-          'Both runs used noise and blur. Only the second added targeted glare to RGB training images.';
-        details = `<div class="filter">${pairs.map(({ augmented: r }) => `<button data-id="${results.indexOf(r)}" aria-pressed="${selected === r}">${r.name}</button>`).join('')}</div>`;
-      } else {
-        title = 'The transfer gap';
-        heading = shortName(selected);
-        note = 'How well does the same model transfer from simulated glare to real sequences?';
-        data = [
-          ['Simulated glare', score(selected, 'sim')],
-          ['Real test', score(selected, 'real')],
-        ];
-        details = `<select id="method" aria-label="Compare a method across datasets">${results.map((r, i) => `<option value="${i}" ${selected === r ? 'selected' : ''}>${shortName(r)}</option>`).join('')}</select>`;
-      }
-      const [a, b] = data.map((d) => d[1]);
-      details +=
+      const pair = pairs.find((p) => p.augmented === selected);
+      const a = score(pair.clean, 'real'), b = score(selected, 'real');
+      const data = [['Without glare', a], ['With glare', b]];
+      title = 'Glare training';
+      heading = 'Real test · ' + selected.name;
+      note = 'Both runs used noise and blur. Only the second added targeted glare to RGB training images.';
+      details = `<div class="filter">${pairs.map(({ augmented: r }) => `<button data-id="${results.indexOf(r)}" aria-pressed="${selected === r}">${r.name}</button>`).join('')}</div>` +
         pairChart(data) +
-        stat(
-          training
-            ? Math.round(100 * Math.abs(1 - b / a)) + '% ' + (b < a ? 'lower' : 'higher')
-            : (b / a).toFixed(1) + '×',
-          training
-            ? 'mean real rotation error with glare training'
-            : 'real error relative to simulated error',
-        );
-      main = `<div class="fleet twins">${data.map(([name, x], i) => plate(name, x, i, x === Math.min(a, b))).join('')}</div>`;
-      hint = 'Click to toggle error points';
-      if (training) {
-        hint = overlay ? 'Click for side-by-side views' : 'Click to overlay both runs';
-        if (overlay)
-          main = `<div class="fleet solo">
+        stat(Math.round(100 * Math.abs(1 - b / a)) + '% ' + (b < a ? 'lower' : 'higher'),
+          'mean real rotation error with glare training');
+      hint = overlay ? 'Click for side-by-side views' : 'Click to overlay both runs';
+      main = overlay
+        ? `<div class="fleet solo">
           <button class="plate combined" aria-label="Show training runs side by side">
           <div class="change"><strong>${degree(a)}</strong>${icon('arrow', 28)}<strong>${degree(b)}</strong></div>
           <canvas data-angle="${a}" data-augmented="${b}"></canvas>
-          </button></div>`;
-      }
+          </button></div>`
+        : `<div class="fleet twins">${data.map(([name, x], i) => plate(name, x, i, x === Math.min(a, b))).join('')}</div>`;
     }
-    const withPoints = !study && !takeaway;
+    const withPoints = fleet || key === 'training';
     stage.dataset.view = key;
     stage.innerHTML = `<div class="benchhead"><div class="small">${heading}</div>
-      ${withPoints ? filter() : ''}
-      ${!takeaway ? `<button id="orbit" aria-label="Toggle rotation" title="Toggle rotation">${icon(moving ? 'pause' : 'spin')}</button>` : ''}</div>
+      ${!study ? filter() : ''}
+      ${!augmentation ? `<button id="orbit" aria-label="Toggle rotation" title="Toggle rotation">${icon(moving ? 'pause' : 'spin')}</button>` : ''}</div>
       ${main}
       ${
         overlay
@@ -206,17 +149,19 @@ export function createBenchmark(sim, icon) {
     $('orbit').innerHTML = icon(moving ? 'pause' : 'spin');
   }
   function choose(e) {
-    const hit = e.target.closest('[data-id],[data-target],.combined,#pointsToggle,#orbit');
+    const hit = e.target.closest('[data-event],[data-id],[data-target],.combined,#pointsToggle,#orbit');
     if (!hit) return;
     if (hit.id === 'orbit') return orbit(!moving);
     if (hit.id === 'pointsToggle') return togglePoints();
-    if (hit.hasAttribute('data-target')) {
+    if (hit.dataset.event) {
+      if (hit.dataset.event === 'sample') sample = 1 - sample;
+      else isolated = hit.dataset.event === 'isolated';
+    } else if (hit.hasAttribute('data-target')) {
       target = hit.dataset.target === target ? '' : hit.dataset.target;
     } else {
       const r = results[+hit.dataset.id];
       if (key === 'sim' || key === 'real') focus = focus === r ? null : r;
       else if (hit.classList.contains('plate')) {
-        if (key !== 'training') return togglePoints();
         split = !split;
         reference = false;
       } else selected = r;
@@ -224,13 +169,6 @@ export function createBenchmark(sim, icon) {
     render();
   }
   side.onclick = choose;
-  side.onchange = (e) => {
-    if (e.target.id === 'method') {
-      selected = results[+e.target.value];
-      render();
-      $('method').focus();
-    }
-  };
   stage.onpointerdown = (e) => {
     const tile = e.target.closest('.plate');
     if (!tile) return;
@@ -275,13 +213,15 @@ export function createBenchmark(sim, icon) {
       target = '';
       focus = drag = null;
       reference = split = false;
-      selected = method(key === 'events' ? 'Event only' : 'RGB only');
+      selected = method('RGB only');
+      sample = 1;
+      isolated = false;
       yaw = pitch = previous = phase = 0;
       moving = !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
       render();
     },
     paint(t) {
-      if (key === 'takeaway' || (!dirty && (!moving || t - previous < 50))) return;
+      if (key === 'augmentation' || (!dirty && (!moving || t - previous < 50))) return;
       if (moving) {
         const dt = previous ? Math.min(100, t - previous) / 1000 : 0;
         const old = phase;

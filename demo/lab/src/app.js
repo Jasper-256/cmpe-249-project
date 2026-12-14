@@ -1,3 +1,4 @@
+import { chapterStarts } from './steps.js';
 import { createTour } from './tour.js';
 import { presenter } from './presenter.js';
 import { createScene, sky } from './scene.js';
@@ -182,6 +183,7 @@ $('about').onclick = () =>
 <p><b>Live simulation</b> · The viewer renders simplified FRESH geometry with artistic materials. A simulated reflection clips RGB pixels. The map measures clipping in 16 × 16 patches at the project's 254/255 threshold. The event preview thresholds changes in log brightness before RGB clipping and briefly retains recent events.</p>
 <p><b>Fusion and pose</b> · The preview applies the initial gate rule to image colors to explain feature weighting. The pose demo fits synthetic landmarks by minimizing reprojection error, starting from a perturbed pose. Neither runs the trained network. Only the benchmark shows measured model results.</p>
 <p><b>Measured comparisons</b> · In the pooled view, SOHO represents all three spacecraft. The angle from each reference ring to the corresponding dot equals the measured mean rotation error. We use a single rotation axis for illustration. Actual landmark positions and error directions vary by frame. Choose a target to see its own scores.</p>
+<p><b>Event augmentation</b> · Step 15 uses recorded activity maps from the <a href="https://github.com/Jasper-256/cmpe-249-project/tree/b2aae6b1617b9e1da497930dbcf1e733bcd098ba/outputs/diagnostics/event_stats" target="_blank" rel="noopener">event audit</a>. Contrast and isolated pixels are medians over 3,000 synthetic crops before and after augmentation and 7,894 real crops. These describe the input signal. The real examples come from separate recordings.</p>
 <p><b>Advait Shinde &amp; Jasper Morgal</b> · CMPE 249 · San José State University<br>Geometry adapted from <a href="https://doi.org/10.5281/zenodo.15861758" target="_blank" rel="noopener">FRESH</a> by Mohsi Jawaid, Marcus Märtens and Tat-Jun Chin, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>.</p>`,
   );
 $('close').onclick = () => dialog.close();
@@ -366,7 +368,7 @@ window.addEventListener('keydown', (e) => {
   if (e.target.tagName === 'SELECT') return;
   if (e.target.tagName === 'INPUT' && keyIsRange(e.key)) return;
   const key = e.key.toLowerCase();
-  if (/^[1-5]$/.test(key)) tour.go((+key - 1) * 3);
+  if (/^[1-5]$/.test(key)) tour.go(chapterStarts[+key - 1]);
   if (benchmark.visible) return;
   if (key === 'r') reset();
   if (key === '=' || key === '+') zoom(1.1);
@@ -460,7 +462,7 @@ async function init() {
   [...demos, { name: 'Results', icon: 'chart' }].forEach((d, i) => {
     const btn = document.createElement('button');
     btn.innerHTML = icon(d.icon) + d.name;
-    btn.onclick = () => tour.go(i * 3);
+    btn.onclick = () => tour.go(chapterStarts[i]);
     $('tabs').append(btn);
   });
   select('SOHO');

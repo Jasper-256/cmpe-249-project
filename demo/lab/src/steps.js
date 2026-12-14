@@ -13,13 +13,11 @@ const labels = [
   'Event weights',
   'Pose solver',
   'Landmark noise',
-  'Restore alignment',
   'Experiment',
   'Simulated glare',
   'Real sequences',
-  'Transfer gap',
+  'Event augmentation',
   'Glare training',
-  'Takeaway',
 ];
 const prompts = [
   'Docking requires both position and orientation. What happens when glare hides the edges we need?',
@@ -33,8 +31,8 @@ const prompts = [
   'Each percentage shows the event weight in that patch. Does a clipped RGB pixel mean events are reliable?',
   'The solver fits a 3D pose to the orange landmarks. Mint rings show where the fit projects them.',
   'Moving the observed points changes the estimated pose. Try changing how many landmarks the solver uses.',
-  'With the noise removed, the rings and observations align. Compare this live example with the measured results.',
 ];
+export const chapterStarts = [0, 3, 6, 9, prompts.length];
 export const steps = cues.map(([start], i) => ({
   start: i ? start : 0,
   label: labels[i],

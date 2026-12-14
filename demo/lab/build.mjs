@@ -7,7 +7,7 @@ const {
   entryPoints: ['src/app.js'],
   bundle: true,
   format: 'iife',
-  loader: { '.mp3': 'dataurl' },
+  loader: { '.mp3': 'dataurl', '.png': 'dataurl' },
   target: 'es2022',
   minify: true,
   write: false,

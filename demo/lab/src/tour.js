@@ -27,7 +27,7 @@ export function createTour({ apply, icon }) {
       '<span>' +
       label +
       '</span>' +
-      (!active && index === 0 ? '<small>1:58</small>' : '');
+      (!active && index === 0 ? '<small>' + clock(duration) + '</small>' : '');
     toggle.ariaLabel = toggle.title = label;
     $('transport').hidden = !active;
     document.body.classList.toggle('touring', active);
@@ -82,7 +82,8 @@ export function createTour({ apply, icon }) {
     if (active) audio.currentTime = start;
     // When narration is paused, leave the audio cued while demonstrating this step.
     stepping = !active || audio.paused;
-    driving = !stepping || !tourFrame(start).chart;
+    const { chart } = tourFrame(start);
+    driving = !stepping || !chart || chart === 'augmentation';
     show(start, true);
   }
 

@@ -13,7 +13,7 @@ from kokoro import KPipeline
 
 ROOT = Path(__file__).parent / "src"
 RATE = 24000
-SECONDS = 118
+SECONDS = 114
 
 
 def create_voice():
